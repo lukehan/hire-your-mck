@@ -9,6 +9,7 @@ One convention on every slide, drawn by the renderer: a bullet is an accent squa
 ## Titles (action titles)
 - A complete so-what sentence: subject, verb, judgment. Sentence case, no period.
 - 2 lines at 25 pt (about 21 words max; median 14). 22–25 words or 3 lines is a warning; over 25 words, rewrite.
+- Chinese (`zh-CN`): the same limits, counted by width. Three characters count as one word, so aim for ≤ about 63 characters and rewrite past about 75. No full stop (。). Vary the shape; do not end every title with 因此.
 - One message. If you need "and" to join two different points, it is two slides; if it is two sides of one point, use two panels.
 - Numbers in the title must appear on the slide.
 - Connect successive titles so the titles alone read as a story ("As a result", "However"), and vary their shape: one clause, implication-first with a colon, a dash, a leading "With …" phrase. Never default to "X, so Y" (A-09).
@@ -38,6 +39,8 @@ Bad: `Margin analysis` (a label) · `Margin is important.` (no judgment, period)
 
 Never write a bare "points" after a number ("8 points", "8-point gap"); check.py fails it. Public mckinsey.com article text also spells out "percent"; on slides we keep "%" as shorthand.
 
+In a `zh-CN` deck the same rules, in Chinese: 个百分点 in sentences and pp in labels (not 个点); 倍 in sentences and x in labels; 相比 or 较 in sentences. check.py fails `8个点` the way it fails "8 points".
+
 ## Unit line
 Under the title on every chart slide: `**Metric**, unit, period` → "**Operating margin, mid-market accounts**, $ millions, 2026 to 2027 target".
 
@@ -57,7 +60,7 @@ Vary them across the deck; see `archetypes.md`. Do not label a conclusion "So wh
 ## Themes
 `meta.theme`: `navy` (default; deep navy + electric blue), `crimson` (charcoal + one red), `forest` (deep green), `mono` (black and white, prints well), `vivid` (startup pitch: violet + coral), `slate` (steel blue + amber), `terracotta` (warm earth). Every theme keeps the same grammar: one highlight color, flat charts, no gridlines, direct labels.
 
-Fonts default to Georgia (titles) + Arial (body), installed everywhere. Others: `aptos-serif-aptos` (Microsoft 365 only), `arial`, `calibri`, `aptos`.
+Fonts default to Georgia (titles) + Arial (body), installed everywhere. Others: `aptos-serif-aptos` (Microsoft 365 only), `arial`, `calibri`, `aptos`. A `zh-CN` deck keeps that Latin pair and sets an East Asian face beside it: Noto Serif CJK SC on titles, Noto Sans CJK SC on body. Layout is measured with those faces (Noto Sans SC / Noto Serif SC are metric-compatible stand-ins). Do not pick a different font to "make Chinese fit".
 
 ## Stickers and placeholders
-Any slide with a placeholder carries `ILLUSTRATIVE — DATA NEEDED`. A placeholder's `label` says what data is needed; the reader sees it as "Data needed: …".
+Any slide with a placeholder carries `ILLUSTRATIVE — DATA NEEDED` (`示意 — 尚缺数据` when `meta.language` is `zh-CN`). A placeholder's `label` says what data is needed; the reader sees it as "Data needed: …" ("尚缺数据：…" in Chinese).

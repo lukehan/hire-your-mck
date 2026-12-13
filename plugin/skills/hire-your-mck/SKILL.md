@@ -47,6 +47,18 @@ Install if missing: `pip install python-pptx openpyxl jsonschema pillow` (Pillow
 
 **Compile.** When the user gives an analysis that is already done (a memo, a draft deck, a deck from another tool) and asks for it in our format ("compile", "restyle", "turn this into our deck"), build a `deck_detailed` spec with a `compile` block and follow `references/compile.md`: the analysis is the source of truth, and you carry it onto slides without changing what it means.
 
+## Language
+
+`meta.language` is `en-US` or `zh-CN`. Both are first-class: the checker, the schema and the renderer accept either, and the renderer draws the fixed chrome in that language. You do not translate the file after rendering.
+
+- If the user writes in Chinese, or asks for a Chinese deck (中文, zh-CN), set `zh-CN` and write every reader-facing string in Chinese: governing thought, titles, bullets, tracker labels, footnotes, source display names, next steps, chart labels. Do not ask which language.
+- If the request is in English and does not ask for Chinese, set `en-US` and do not ask.
+- Ask only when one deck could reasonably be either. Offer `en-US` and `zh-CN`, with your recommendation first.
+
+Chrome you do not write into the spec, because the renderer supplies it: 执行摘要, 下一步, 要点, 来源, 行动, 负责人, 时间, 附录, 章节, 目录, 第N页, and the other fixed labels (illustrative sticker, pass / watch / fail, and so on). `tracker_label` is yours: write it in the deck language. Section trackers then read in Chinese when the deck is Chinese.
+
+For `zh-CN`, the same length limits apply, counted so they still mean something. Three Chinese characters count as one word (about the width of an English word at the same size): aim for ≤ about 63 characters on a title (2 lines), warn near 75, and do not end a title with 。. In sentences write 个百分点, 倍, and 相比; keep pp and x for labels. Vary the sentence shape (one clause, a colon, 但是, 因此); do not lean on one connector. The theme's Latin fonts stay; Han is set in Noto Serif CJK SC (titles) and Noto Sans CJK SC (body). Layout is measured with those faces, so do not swap fonts in a later pass.
+
 ## Workflow
 
 The skill stops and asks the user **only at three checkpoints** (four in `deck_deep`). Do everything else on your own.
@@ -71,7 +83,7 @@ If the user chose "I have research", wait for it before Step 1.
 ### Step 1 · Storyline
 1. Write the **governing thought**: one sentence that answers the decision the deck supports.
 2. Write the **executive summary**: 3–5 numbered bullets. Each bullet is a full so-what sentence and becomes one section. Read alone, the bullets must tell the whole story (B-04). It is the first page the reader sees, so it must fit at full size: governing thought ≤ 2 lines, each bullet ≤ 2 lines, each sub-point one line. `render.py` warns when it only fits below 12 pt or does not fit; shorten, never accept that warning.
-3. For each bullet plan 1–3 content slides. Each slide has one **action title** (lead message): a complete judgment, 2 lines max, ideally ≤ 21 words, no period (B-01, A-03). The title gives the implication, not a readout of the chart (B-07), in varied sentence shapes: never "X, so Y" on every slide (A-09). Exec sub-points are full sentences that read on their own: subject, metric, value, comparison (B-11). Write units the way `references/style.md` says: "percentage points", "4.5 times", "compared with" in sentences; "pp", "4.5x" only in labels.
+3. For each bullet plan 1–3 content slides. Each slide has one **action title** (lead message): a complete judgment, 2 lines max, ideally ≤ 21 words, no period (B-01, A-03). For `zh-CN`, three characters count as one word, so the same limit is about 63 characters, and the title does not end with 。. The title gives the implication, not a readout of the chart (B-07), in varied sentence shapes: never "X, so Y" on every slide (A-09); in Chinese, do not use 因此 or 所以 on every title. Exec sub-points are full sentences that read on their own: subject, metric, value, comparison (B-11). Write units the way `references/style.md` says: "percentage points", "4.5 times", "compared with" in sentences; "pp", "4.5x" only in labels. In Chinese sentences: 个百分点, 倍, 相比.
 4. Route each title to an archetype with the routing table in `references/archetypes.md`, then plan its composition: the base exhibit (left or top), and what the rest of the slide does. A conclusion about the whole exhibit goes in a sidebar or the band underneath; one about a specific part points at it (an `outline` or numbered `marks` on the chart, matched to numbered sidebar bullets, or short `note`s with no sidebar); a second exhibit for the same claim makes it `panels` (`widths: [2, 1]` when one is the main exhibit). Vary these across the deck.
 5. With 10+ content slides, plan navigation in one style for the whole deck: a `section_divider` before each section (default), or an `agenda_tracker` with `section_id` before each section. The exec summary already lists the sections, so do not put a full agenda between it and the first section tracker. Shorter decks get none; the exec summary is the contents. Any deck with backup slides opens them with an `appendix_divider`.
 

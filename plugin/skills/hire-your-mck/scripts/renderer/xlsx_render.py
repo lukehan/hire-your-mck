@@ -9,18 +9,20 @@ from openpyxl.utils import get_column_letter
 
 import re
 
+from . import i18n
 from .grade import GRADES, grade, key_refs
 from .pptx_render import Spec, collect_refs, fmt, has_placeholder
 
-COLS = ["Data point", "Value", "Unit", "Period", "Source", "Source type", "Tier", "Grade", "URL", "Excerpt",
-        "Locator", "Accessed", "Used in", "How it was calculated", "Checks"]
+COL_KEYS = ["col_data_point", "col_value", "col_unit", "col_period", "col_source", "col_source_type", "col_tier",
+            "col_grade", "col_url", "col_excerpt", "col_locator", "col_accessed", "col_used_in", "col_calc", "col_checks"]
 WIDTHS = [34, 12, 8, 12, 40, 13, 6, 7, 36, 44, 18, 12, 22, 34, 40]
 GRADE_FILL = {"A": "E3F1E6", "B": None, "C": "FBE3E1", "E": "EEF3FB"}
-URL_COL = COLS.index("URL") + 1
+URL_COL = COL_KEYS.index("col_url") + 1
+GRADE_COL = COL_KEYS.index("col_grade") + 1
 
 
 def _style_header(ws, row, color):
-    for col in range(1, len(COLS) + 1):
+    for col in range(1, len(COL_KEYS) + 1):
         c = ws.cell(row=row, column=col)
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor=color)
@@ -29,11 +31,13 @@ def _style_header(ws, row, color):
 
 def render(spec_dict, out_path, primary="0B1F33"):
     spec = Spec(spec_dict)
+    i18n.set_lang((spec.meta or {}).get("language"))
     primary = primary.lstrip("#")
     wb = Workbook()
     idx = wb.active
-    idx.title = "Index"
-    idx.append(["Page", "Title", "Status", "Numbers with a source", "Numbers still missing", "Sheet"])
+    idx.title = i18n.L("xlsx_index")
+    idx.append([i18n.L("xlsx_page"), i18n.L("xlsx_title"), i18n.L("xlsx_status"), i18n.L("xlsx_sourced"),
+                i18n.L("xlsx_missing"), i18n.L("xlsx_sheet")])
     for col in range(1, 7):
         c = idx.cell(row=1, column=col)
         c.font = Font(bold=True, color="FFFFFF")
@@ -58,15 +62,15 @@ def render(spec_dict, out_path, primary="0B1F33"):
                         refs.append(sub)
         open_reqs = [r for r in sl.get("data_requirements", []) if r.get("status") in ("needed", "not_found")]
         n_ph = _count_placeholders(sl.get("body")) + _count_placeholders(sl.get("layout"))
-        sheet = f"p{pages[sl['id']]} (slide {sl['id']})"[:31]  # page number as on the slide
+        sheet = i18n.sheet_name(pages[sl["id"]], sl["id"])
         ws = wb.create_sheet(sheet)
         title = (spec.prefix(sl) + " " + (sl.get("lead_message") or {}).get("text", "")).strip()
         ws["A1"] = title
         ws["A1"].font = Font(bold=True, size=13)
-        ws["A2"] = f"Status: {sl['status']} · archetype: {sl.get('archetype', '')}"
+        ws["A2"] = i18n.status_line(sl["status"], sl.get("archetype", ""))
         ws["A2"].font = Font(color="6A7682")
         ws.append([])
-        ws.append(COLS)
+        ws.append([i18n.L(k) for k in COL_KEYS])
         _style_header(ws, 4, primary)
         for i, w in enumerate(WIDTHS, start=1):
             ws.column_dimensions[get_column_letter(i)].width = w
@@ -75,10 +79,11 @@ def render(spec_dict, out_path, primary="0B1F33"):
             s = spec.src.get(d.get("source_id"), {})
             calc = ""
             if d.get("formula") or d.get("derived_from"):
-                calc = (d.get("formula") or "") + (f"  (from {', '.join(d['derived_from'])})" if d.get("derived_from") else "")
+                calc = (d.get("formula") or "") + (i18n.L("from_inputs").format(ids=", ".join(d["derived_from"])) if d.get("derived_from") else "")
             if r in calc_rows:
-                calc += f"  → live formula: Calculations!C{calc_rows[r]}"
+                calc += i18n.L("live_formula").format(cell=f"{i18n.L('xlsx_calculations')}!C{calc_rows[r]}")
             g, why = grade(spec, r, key)
+            why = i18n.grade_reason(why)
             ws.append([
                 d.get("label"), d.get("value"), d.get("unit"), d.get("period"), s.get("name"), s.get("kind"),
                 s.get("tier"), g, s.get("url"), d.get("excerpt"), d.get("locator"), s.get("accessed"), d.get("used_in"), calc,
@@ -90,41 +95,43 @@ def render(spec_dict, out_path, primary="0B1F33"):
                 v.number_format = "0.0%"
             if s.get("url"):
                 ws.cell(row=row, column=URL_COL).hyperlink = s["url"]
-            for col in range(1, len(COLS) + 1):
+            for col in range(1, len(COL_KEYS) + 1):
                 ws.cell(row=row, column=col).alignment = Alignment(vertical="top", wrap_text=True)
                 ws.cell(row=row, column=col).border = thin
             if GRADE_FILL[g]:
-                ws.cell(row=row, column=COLS.index("Grade") + 1).fill = PatternFill("solid", fgColor=GRADE_FILL[g])
+                ws.cell(row=row, column=GRADE_COL).fill = PatternFill("solid", fgColor=GRADE_FILL[g])
         for req in open_reqs:
-            ws.append([req["description"], "MISSING", req.get("unit"), req.get("period"),
-                       "; ".join(req.get("candidate_sources", [])), "needed", None, None, None,
-                       req.get("recommended_exhibit"), None, None, "placeholder", None, None])
-            for col in range(1, len(COLS) + 1):
+            ws.append([req["description"], i18n.L("missing_value"), req.get("unit"), req.get("period"),
+                       i18n.L("list_sep").join(req.get("candidate_sources", [])), i18n.L("needed"), None, None, None,
+                       req.get("recommended_exhibit"), None, None, i18n.L("placeholder"), None, None])
+            for col in range(1, len(COL_KEYS) + 1):
                 c = ws.cell(row=ws.max_row, column=col)
                 c.fill = missing_fill
                 c.alignment = Alignment(vertical="top", wrap_text=True)
         if n_ph and not open_reqs:
-            ws.append([f"{n_ph} value(s) shown as “?” on the slide", "MISSING", None, None, None, "needed"])
-            for col in range(1, len(COLS) + 1):
+            ws.append([i18n.L("placeholders_on_slide").format(n=n_ph), i18n.L("missing_value"), None, None, None, i18n.L("needed")])
+            for col in range(1, len(COL_KEYS) + 1):
                 ws.cell(row=ws.max_row, column=col).fill = missing_fill
         ws.freeze_panes = "A5"
         idx.append([pages[sl["id"]], title, sl["status"], len(refs), n_ph + len(open_reqs), sheet])
         idx.cell(row=idx.max_row, column=6).hyperlink = f"#'{sheet}'!A1"
 
     idx.append([])
-    idx.append([None, "Grade: how far each number has been checked (column Grade on every page sheet)"])
+    idx.append([None, i18n.L("grade_intro")])
     idx.cell(row=idx.max_row, column=2).font = Font(bold=True)
     for g, text in GRADES.items():
-        idx.append([g, text])
+        idx.append([g, i18n.L("grade_" + g) if i18n.lang() == "zh-CN" else text])
         if GRADE_FILL[g]:
             idx.cell(row=idx.max_row, column=1).fill = PatternFill("solid", fgColor=GRADE_FILL[g])
 
-    if "Calculations" in wb.sheetnames:  # after the page sheets, before Sources
-        calc_ws = wb["Calculations"]
+    calc_name = i18n.L("xlsx_calculations")
+    if calc_name in wb.sheetnames:  # after the page sheets, before Sources
+        calc_ws = wb[calc_name]
         wb._sheets.remove(calc_ws)
         wb._sheets.append(calc_ws)
-    src = wb.create_sheet("Sources")
-    src.append(["Id", "Name", "Type", "Tier", "Publisher", "URL", "Published", "Accessed", "Primary source (T3)", "Why still current"])
+    src = wb.create_sheet(i18n.L("xlsx_sources"))
+    src.append([i18n.L("col_id"), i18n.L("col_name"), i18n.L("col_type"), i18n.L("col_tier"), i18n.L("col_publisher"),
+                i18n.L("col_url"), i18n.L("col_published"), i18n.L("col_accessed"), i18n.L("col_primary"), i18n.L("col_recency")])
     for col in range(1, 11):
         c = src.cell(row=1, column=col)
         c.font = Font(bold=True, color="FFFFFF")
@@ -140,15 +147,18 @@ def render(spec_dict, out_path, primary="0B1F33"):
 
 def _checks(spec, d, why):
     """What was done to check the number: re-fetch result and second sources."""
-    parts = [why]
+    parts = [i18n.grade_reason(why)]
     v = d.get("verified") or {}
     if v.get("result"):
-        parts.append(f"re-check {v['result'].replace('_', ' ')}" + (f" {v['at']}" if v.get("at") else "") +
+        detail = v["result"].replace("_", " ")
+        if i18n.lang() == "zh-CN":
+            detail = detail.replace("not found", "未找到").replace("unreachable", "无法访问").replace("match", "一致")
+        parts.append(i18n.L("recheck").format(detail=detail) + (f" {v['at']}" if v.get("at") else "") +
                      (f" by {v['by']}" if v.get("by") else "") + (f": {v['note']}" if v.get("note") else ""))
     for c in d.get("corroboration", []):
         name = spec.src.get(c.get("source_id"), {}).get("name", c.get("source_id"))
         val = f" = {c['value']:g}" if isinstance(c.get("value"), (int, float)) else ""
-        parts.append(f"second source: {name}{val}" + (f" ({c['note']})" if c.get("note") else ""))
+        parts.append(i18n.L("second_source").format(name=name, val=val) + (f" ({c['note']})" if c.get("note") else ""))
     return "\n".join(p for p in parts if p)
 
 
@@ -188,12 +198,14 @@ def _calculations(wb, spec, primary):
         order.append(i)  # inputs before the numbers built from them
     for d in derived:
         visit(d["id"])
-    ws = wb.create_sheet("Calculations")
-    ws["A1"] = "How every estimate is built: change an input (blue) and the numbers below it update"
+    ws = wb.create_sheet(i18n.L("xlsx_calculations"))
+    ws["A1"] = i18n.L("calc_title")
     ws["A1"].font = Font(bold=True, size=13)
-    ws["A2"] = "Inputs come from the sources listed; estimates are team calculations. Assumptions are listed next to each estimate."
+    ws["A2"] = i18n.L("calc_note")
     ws["A2"].font = Font(color="6A7682")
-    heads = ["Id", "Data point", "Value", "Unit", "Period", "Type", "Formula", "Assumptions", "Source", "Low", "High", "Why this range"]
+    heads = [i18n.L("col_id"), i18n.L("col_data_point"), i18n.L("col_value"), i18n.L("col_unit"), i18n.L("col_period"),
+             i18n.L("col_type"), i18n.L("col_formula"), i18n.L("col_assumptions"), i18n.L("col_source"),
+             i18n.L("col_low"), i18n.L("col_high"), i18n.L("col_why_range")]
     ws.append([]); ws.append(heads)
     for col in range(1, len(heads) + 1):
         c = ws.cell(row=4, column=col)
@@ -208,7 +220,7 @@ def _calculations(wb, spec, primary):
         src = spec.src.get(d.get("source_id"), {})
         kind = "estimate" if d.get("estimate") else ("calculated" if d.get("calc") else "input")
         value = excel_formula(d["calc"], cell_of) if d.get("calc") else d.get("value")
-        ws.append([i, d.get("label"), value, d.get("unit"), d.get("period"), kind, d.get("formula"),
+        ws.append([i, d.get("label"), value, d.get("unit"), d.get("period"), i18n.L("kind_" + kind), d.get("formula"),
                    "\n".join("• " + a for a in d.get("assumptions", [])), src.get("name")]
                   + ([d["range"]["low"], d["range"]["high"], d["range"].get("basis")] if d.get("range") else []))
         r = ws.max_row

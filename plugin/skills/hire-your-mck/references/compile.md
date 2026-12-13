@@ -6,7 +6,9 @@ the spec, QA, render) still apply.
 
 **The analysis is the source of truth.** Your job is to carry every decision-relevant piece of it onto slides
 without changing what it means. Do not redo the analysis, extend it, or run a decision audit on it. Better design,
-clearer titles and editable charts are the value you add; a different argument is not.
+clearer titles and editable charts are the value you add; a different argument is not. If the source is in Chinese,
+set `meta.language` to `zh-CN` and keep the Chinese wording. The renderer supplies Chinese chrome; do not translate
+the deck after it is built.
 
 ## Variant
 

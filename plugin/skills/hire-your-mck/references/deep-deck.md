@@ -1,6 +1,6 @@
 # Deep decks (`deck_deep`): the seven-step workflow
 
-Use this file instead of Steps 1–2 of `SKILL.md` when the user picks a deep deck (30–60 slides). Steps 3–5 of `SKILL.md` (write the spec, QA, render) still apply. The process follows Conn & McLean, *Bulletproof Problem Solving* (define · disaggregate · prioritize · workplan · analyze · synthesize · communicate), and the layout follows long public decks (rules P, T and L in `principles.md`, section D).
+Use this file instead of Steps 1–2 of `SKILL.md` when the user picks a deep deck (30–60 slides). Steps 3–5 of `SKILL.md` (write the spec, QA, render) still apply. Deck language is `meta.language` (`en-US` or `zh-CN`), from the Language section of `SKILL.md`: write the problem, the issue tree and the slides in that language. Chrome (执行摘要, 下一步, 来源, and the rest) is rendered for you. The process follows Conn & McLean, *Bulletproof Problem Solving* (define · disaggregate · prioritize · workplan · analyze · synthesize · communicate), and the layout follows long public decks (rules P, T and L in `principles.md`, section D).
 
 A deep deck stops at **four checkpoints**, one more than the other modes: a wrong problem or tree costs 50 slides, so both are confirmed before any data work. Ask every checkpoint as multiple choice, recommendation first (see "How to ask" in `SKILL.md`).
 

@@ -17,7 +17,7 @@ from pptx.enum.dml import MSO_LINE_DASH_STYLE
 from pptx.enum.shapes import MSO_CONNECTOR, MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 
-from . import measure
+from . import i18n, measure
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
@@ -410,13 +410,13 @@ def chrome(c, spec, slide, page_no, footnotes=None):
         w = 2.5
         shp = c.rect(G["slide_w"] - m - w, G["tracker_top"] - 0.04, w, 0.29, fill=t["caution_bg"],
                      line=t["caution"], radius=0.05)
-        c.label_in(shp, slide.get("sticker") or STICKER, size=9, color=t["caution_ink"], bold=True)
+        c.label_in(shp, slide.get("sticker") or i18n.L("sticker"), size=9, color=t["caution_ink"], bold=True)
     y = G["source_top"]
     notes = list(footnotes or []) + list(slide.get("footnotes", []))
     low = spec.low_confidence(slide) if slide.get("role") in ("content", "backup") else []
     if low:
         txt = "; ".join(low)
-        notes.append("Lower confidence (secondary source, not re-checked, or sources differ): " + (txt if len(txt) < 110 else txt[:107] + "…"))
+        notes.append(i18n.L("low_confidence") + (txt if len(txt) < 110 else txt[:107] + "…"))
     if notes:
         lines = [f"{i + 1}  {n}" for i, n in enumerate(notes)]
         n_lines = sum(max(1, _lines(ln, G["title_w"], S["source"])) for ln in lines)
@@ -464,12 +464,11 @@ def source_line(spec, slide):
         if nm and nm not in names:
             names.append(nm)
     if derived:
-        names.append("team analysis")
+        names.append(i18n.L("team_analysis"))
     if not names:
         needs = has_placeholder(slide.get("body")) or slide.get("status") in ("ghost", "drafted")
-        return "Source: to be confirmed" if needs else ""
-    label = "Sources" if len(names) > 1 else "Source"
-    return f"{label}: " + "; ".join(names)
+        return i18n.source_line([], True) if needs else ""
+    return i18n.source_line(names, False)
 
 
 # ---------------------------------------------------------------- body area
@@ -594,8 +593,8 @@ def sidebar(c, spec, slide, x=None, w=None):
             c.text(x + pad + 0.5, ry, w - 2 * pad - 0.5, 0.35, [runs], size=S["header"])
             paras = [[(r["detail"], {"color": ink})]]
             if pt and not known:
-                need = pt.get("label") or "a number to back this up"
-                paras.append([("Data needed: ", {"bold": True, "color": t["caution_ink"], "size": S["label"]}),
+                need = pt.get("label") or i18n.L("number_needed")
+                paras.append([(i18n.L("data_needed"), {"bold": True, "color": t["caution_ink"], "size": S["label"]}),
                               (need, {"color": t["caution_ink"], "size": S["label"]})])
             dsize = fit_size([r["detail"]] + ([pt.get("label") or ""] if pt and not known else []), w - 2 * pad - 0.5, step - 0.5,
                              S["body"], min_size=11, indent=0, line_spacing=1.1)
@@ -728,7 +727,7 @@ def _fit_names(names, slot_w, family, size, min_size=9, max_lines=3, slot_h=None
     lines (and within slot_h inches when given). Returns (size, fits)."""
     def ok(sz):
         for n in names:
-            if any(measure.width_pt(wd, family, sz) / 72.0 > slot_w for wd in str(n).split()):
+            if any(measure.width_pt(wd, family, sz) / 72.0 > slot_w for wd in measure.tokens(str(n))):
                 return False
             nl = measure.lines(str(n), slot_w, family, sz)
             if nl > max_lines or (slot_h is not None and nl * sz * 1.2 / 72.0 > slot_h):
@@ -746,6 +745,10 @@ def _broken(names, slot_w, family, size):
     for n in names:
         if measure.width_pt(str(n), family, size) / 72.0 <= slot_w * 1.25:
             out.append(n)  # PowerPoint lays out a name a little wider than its slot by itself; a break would clip it
+            continue
+        if measure.has_cjk(str(n)):  # Han text has no spaces; break between characters, never inside a Latin word
+            lines_ = measure.soft_lines(str(n), slot_w, family, size)
+            out.append("\n".join(lines_) if len(lines_) > 1 else n)
             continue
         lines_, cur = [], ""
         for wd in str(n).split():  # whole words only: a name cut mid-word ('RouteSprou / t') reads worse than a tight one
@@ -1569,8 +1572,8 @@ def _scatter_layout(c, spec, slide, body, cats, xs, ys, sizes, highlight, label_
     if body.get("reference_lines", "mean") == "mean" and kx and ky:
         mx, my = sum(kx) / len(kx), sum(ky) / len(ky)
         out["means"] = (mx, my)
-        a1 = "Average " + fmt(mx, ux, fx if body.get("x_format") else None)
-        a2 = "Average " + fmt(my, uy, body.get("value_format"))
+        a1 = i18n.L("average") + fmt(mx, ux, fx if body.get("x_format") else None)
+        a2 = i18n.L("average") + fmt(my, uy, body.get("value_format"))
         b1 = (to_x(mx) + 0.06, py0 + ph - 0.24, tw(a1), 0.22)
         b2 = (px0 + pw - tw(a2), to_y(my) - 0.24, tw(a2), 0.22)
         out["avg_boxes"] = [(b1, a1, "l"), (b2, a2, "r")]
@@ -1650,7 +1653,7 @@ def kpi(c, spec, body, box):
         drivers = it.get("drivers", [])
         if drivers:
             dy = y + th + 0.2
-            head = "WHAT IS MISSING" if ph else (it.get("drivers_header") or body.get("drivers_header"))
+            head = i18n.L("what_is_missing") if ph else (it.get("drivers_header") or body.get("drivers_header"))
             if head:
                 c.text(tx, dy, tw, 0.22, head.upper(), size=S["small"] - 1, bold=True, color=t["caution_ink"] if ph else t["muted"])
             else:  # a fixed label on every tile of every KPI slide tires the reader; a rule separates just as well
@@ -1771,7 +1774,7 @@ def table(c, spec, body, box, slide=None):
     # verdict lives inside the table as its last column (B-02 reading order, matches public decks)
     verdict = (co_row is not None or any(r.get("note") for r in rows)) and not last_text
     if verdict:
-        cols.append(body.get("verdict_header") or "Verdict")
+        cols.append(body.get("verdict_header") or i18n.L("verdict"))
     heat = body["table_type"] == "heatmap"
     legend_h = 0.34 if (harvey_type or heat or body.get("legend")) else 0
     # heatmap: each column shaded by rank among the compared rows (benchmark rows stay plain); darker = higher,
@@ -1796,7 +1799,7 @@ def table(c, spec, body, box, slide=None):
     ncols = len(cols) + 1
     # row labels never break inside a word: the first column grows to the longest label word (up to 45%)
     longest = max([measure.width_pt(wd, FONTS["body"], S["body"] + 1, True) / 72
-                   for r_ in rows for wd in ((r_.get("badge", "") + " ") if r_.get("badge") else "").split() + r_["label"].split()] or [0])
+                   for r_ in rows for wd in measure.tokens((r_.get("badge", "") + " ") if r_.get("badge") else "") + measure.tokens(r_["label"])] or [0])
     first_w = min(max(w * 0.19, longest + 0.3), w * 0.45)
     if longest + 0.3 > w * 0.45:
         SIDEBAR_WARN.append(f"slide {(slide or {}).get('id')}: a row label word is wider than the label column; use a shorter label")
@@ -1810,8 +1813,8 @@ def table(c, spec, body, box, slide=None):
         for j in range(1, ncols):
             widths[j] = (w - first_w) / (ncols - 1)
 
-    STATUS = {"pass": ("Pass", t["good"], t["white"], "✓"), "watch": ("Watch", t["caution"], t["caution_ink"], "!"),
-              "fail": ("Fail", t["alert"], t["white"], "✕")}
+    STATUS = {"pass": (i18n.L("pass"), t["good"], t["white"], "✓"), "watch": (i18n.L("watch"), t["caution"], t["caution_ink"], "!"),
+              "fail": (i18n.L("fail"), t["alert"], t["white"], "✕")}
     def chip_text(cell):
         lab, _, _, mark = STATUS[cell["status"]]
         return f"{mark}  {cell.get('status_label') or lab}"
@@ -1848,7 +1851,7 @@ def table(c, spec, body, box, slide=None):
 
     def words_fit(size):  # PowerPoint breaks a word that is wider than its column; keep every header word whole
         return all(measure.width_pt(wd, FONTS["body"], size, True) / 72 <= widths[j] - 0.36
-                   for j, col in enumerate(cols, start=1) for wd in str(col).split())
+                   for j, col in enumerate(cols, start=1) for wd in measure.tokens(str(col)))
 
     size = S["body"]
     while True:
@@ -1869,7 +1872,7 @@ def table(c, spec, body, box, slide=None):
             break
     else:
         long_ = sorted(((measure.width_pt(wd, FONTS["body"], 11, True) / 72 - (widths[j] - 0.36), wd)
-                        for j, col in enumerate(cols, start=1) for wd in str(col).split()), reverse=True)
+                        for j, col in enumerate(cols, start=1) for wd in measure.tokens(str(col))), reverse=True)
         long_ = [wd for _, wd in long_[:3]]  # the words closest to (or past) their column width
         SIDEBAR_WARN.append(f"slide {(slide or {}).get('id')}: table header words wider than their column ({', '.join(repr(w_) for w_ in long_[:3])}); "
                             "shorten the column header or drop a column")
@@ -1984,14 +1987,14 @@ def table(c, spec, body, box, slide=None):
         if not shade:  # nothing is shaded yet (ghost or drafted): a legend would describe nothing
             return gf
         low_good = bool(body.get("low_is_better"))
-        lo_lab, hi_lab = ("Weaker", "Stronger") if low_good else ("Lower", "Higher")
+        lo_lab, hi_lab = (i18n.L("weaker"), i18n.L("stronger")) if low_good else (i18n.L("lower"), i18n.L("higher"))
         c.text(x, ly, 0.75, 0.24, lo_lab, size=S["small"], color=t["muted"])
         lx = x + 0.72
         for q_ in range(5):
             c.rect(lx, ly + 0.03, 0.3, 0.18, fill=tint_of(t["primary"], 0.9 - 0.2 * q_))
             lx += 0.32
         c.text(lx + 0.06, ly, 0.9, 0.24, hi_lab, size=S["small"], color=t["muted"])
-        note = "Shading ranks the rows within each column" + ("; darker = better" if low_good else "")
+        note = i18n.L("shade_note") + (i18n.L("shade_better") if low_good else "")
         if body.get("legend"):
             note += ". " + body["legend"]
         c.text(lx + 1.0, ly, w - (lx + 1.0 - x), 0.24, note, size=S["small"], color=t["muted"])
@@ -2007,12 +2010,12 @@ def table(c, spec, body, box, slide=None):
                 if cell.get("rating") is not None:
                     harvey(c, xs[j + 1], cy, r, cell["rating"], t)
         ly = bottom + 0.1
-        c.text(x, ly, 0.6, 0.24, "Weak", size=S["small"], color=t["muted"])
+        c.text(x, ly, 0.6, 0.24, i18n.L("weak"), size=S["small"], color=t["muted"])
         lx = x + 0.55
         for q_ in range(5):
             harvey(c, lx + 0.1, ly + 0.11, 0.09, q_, t)
             lx += 0.3
-        c.text(lx + 0.05, ly, 0.8, 0.24, "Strong", size=S["small"], color=t["muted"])
+        c.text(lx + 0.05, ly, 0.8, 0.24, i18n.L("strong"), size=S["small"], color=t["muted"])
         if body.get("legend"):
             c.text(lx + 0.9, ly, w - (lx + 0.9 - x), 0.24, body["legend"], size=S["small"], color=t["muted"])
     elif body.get("legend"):
@@ -2145,7 +2148,7 @@ def quotes(c, spec, slide, body, box):
                    color=t["muted"] if ph else t["title"], line_spacing=1.0)
             cy += head_h
         if ph:
-            c.text(qx + pad, cy, cw - 2 * pad, 0.24, "QUOTE NEEDED", size=S["small"] - 1, bold=True, color=t["caution_ink"])
+            c.text(qx + pad, cy, cw - 2 * pad, 0.24, i18n.L("quote_needed"), size=S["small"] - 1, bold=True, color=t["caution_ink"])
             c.text(qx + pad, cy + 0.3, cw - 2 * pad, max(0.3, room + mark_h - 0.3), q["text"], size=S["body"],
                    color=t["placeholder"], line_spacing=1.12)
         else:
@@ -2157,7 +2160,7 @@ def quotes(c, spec, slide, body, box):
                        color=t["highlight"], line_spacing=0.8)
             cy += mark_h
             c.text(qx + pad + indent, cy, tw, room, [_quote_runs(q["text"], t, size)], size=size, line_spacing=1.12)
-        who = ("From: " if ph else "") + q.get("speaker", "")
+        who = (i18n.L("from_speaker") if ph else "") + q.get("speaker", "")
         ly = qy + chh - who_h - 0.02
         c.line(qx + pad, ly, qx + pad + 0.6, ly, color=t["highlight"] if on and not ph else t["gray_mid"], weight=1.5)
         c.text(qx + pad, ly + 0.08, cw - 2 * pad, who_h - 0.1, who, size=S["label"] - (1 if compact else 0),
@@ -2187,7 +2190,7 @@ def ghost(c, spec, slide, box):
         c.text(x, y + (h - cap_h) / 2 - 0.2, w, 0.4, slide.get("archetype", ""), size=S["header"], color=t["placeholder"], align="c")
     exhibit = next((r.get("recommended_exhibit") for r in reqs if r.get("recommended_exhibit")), None)
     if exhibit:
-        c.text(x, y + h - cap_h + 0.12, w, 0.3, [[("Exhibit: ", {"bold": True, "color": t["muted"]}), (exhibit, {"color": t["muted"]})]], size=S["label"])
+        c.text(x, y + h - cap_h + 0.12, w, 0.3, [[(i18n.L("exhibit"), {"bold": True, "color": t["muted"]}), (exhibit, {"color": t["muted"]})]], size=S["label"])
     # sidebar: takeaway to prove + data needed
     m = G["margin"]
     sw = G["sidebar_w"]
@@ -2196,20 +2199,20 @@ def ghost(c, spec, slide, box):
     c.rect(sx, sy, sw, sh, fill=t["sidebar"])
     pad = 0.28
     cy = sy + 0.24
-    c.text(sx + pad, cy, sw - 2 * pad, 0.22, "TAKEAWAY TO PROVE", size=S["small"], bold=True, color=t["muted"])
+    c.text(sx + pad, cy, sw - 2 * pad, 0.22, i18n.L("takeaway_to_prove"), size=S["small"], bold=True, color=t["muted"])
     take = slide.get("so_what") or (slide.get("lead_message") or {}).get("text", "")
     c.text(sx + pad, cy + 0.27, sw - 2 * pad, 1.0, take, size=S["takeaway"], bold=True, font=t["font_title"], color=t["title"], line_spacing=1.0)
     cy += 1.45
     c.line(sx + pad, cy, sx + sw - pad, cy, color=t["rule"])
     cy += 0.17
-    c.text(sx + pad, cy, sw - 2 * pad, 0.22, "DATA NEEDED", size=S["small"], bold=True, color=t["caution_ink"])
+    c.text(sx + pad, cy, sw - 2 * pad, 0.22, i18n.L("data_needed_label"), size=S["small"], bold=True, color=t["caution_ink"])
     cy += 0.32
     step = (sy + sh - 0.2 - cy) / max(1, len(reqs))
     for r in reqs:
         c.rect(sx + pad, cy + 0.08, 0.09, 0.09, fill=t["caution"], shape=MSO_SHAPE.OVAL)
         paras = [[(r["description"], {"bold": True, "color": t["title"]})]]
         if r.get("candidate_sources"):
-            paras.append([("Look in: " + "; ".join(r["candidate_sources"]), {"color": t["muted"], "size": S["label"]})])
+            paras.append([(i18n.look_in(r["candidate_sources"]), {"color": t["muted"], "size": S["label"]})])
         c.text(sx + pad + 0.2, cy, sw - 2 * pad - 0.2, step - 0.1, paras, size=S["body"] - 1, line_spacing=1.1)
         cy += step
 
@@ -2426,8 +2429,11 @@ def org_chart(c, spec, slide, body, box):
         if n.get("sub"):
             paras[1][0][1]["size"] = max(9, box_fs - 3)
         c.text(cx - bw / 2 + 0.08, ty, bw - 0.16, bh, paras, size=box_fs, align="c", anchor="m", line_spacing=1.0)
-        if len(n["label"].split()) > 6:
-            SIDEBAR_WARN.append(f"slide {slide.get('id')}: org box '{n['label'][:30]}' has more than 6 words; move the detail to roles")
+        if measure.word_equivalents(n["label"], i18n.lang()) > 6:
+            if i18n.lang() == "zh-CN" and measure.has_cjk(n["label"]):
+                SIDEBAR_WARN.append(f"slide {slide.get('id')}: org box '{n['label'][:30]}' is longer than 6 word-equivalents (about 18 characters); move the detail to roles")
+            else:
+                SIDEBAR_WARN.append(f"slide {slide.get('id')}: org box '{n['label'][:30]}' has more than 6 words; move the detail to roles")
     for sd in side:
         if sd["attach"] not in pos:
             continue
@@ -2442,15 +2448,15 @@ def org_chart(c, spec, slide, body, box):
         ly = y
         lx = x
         c.rect(lx, ly + 0.03, 0.16, 0.16, fill=t["primary"])
-        c.text(lx + 0.24, ly, 1.6, 0.22, "New unit or role", size=S["small"], color=t["text"])
+        c.text(lx + 0.24, ly, 1.6, 0.22, i18n.L("new_unit"), size=S["small"], color=t["text"])
         if any(n.get("status") == "changed" for n in body["nodes"]):
             c.rect(lx, ly + 0.29, 0.16, 0.16, fill=tint(t["highlight"]), line=t["primary"])
-            c.text(lx + 0.24, ly + 0.26, 1.6, 0.22, "Changed", size=S["small"], color=t["text"])
+            c.text(lx + 0.24, ly + 0.26, 1.6, 0.22, i18n.L("changed"), size=S["small"], color=t["text"])
     if roles:  # "Key roles" callouts stacked in a right-hand column (r2-115 keeps them outside the boxes)
         rx = x + w - role_w
         rw = role_w
         gap_r = 0.2
-        heads = [r.get("header") or f"Key roles · {nodes.get(r['node'], {}).get('label', '')}" for r in roles]
+        heads = [r.get("header") or (i18n.L("key_roles") + " · " + nodes.get(r["node"], {}).get("label", "")) for r in roles]
         hhs = [_est_h(hd, rw - 0.4, S["header"], 1.0, bold=True) for hd in heads]
         room = h - gap_r * (len(roles) - 1)
         role_fs = S["body"] + 1
@@ -2492,7 +2498,7 @@ def initiative(c, spec, slide, body, box):
     x, y, w, h = box
     t = c.t
     tpl = body["template"]
-    foot = [p for p in ((("Owner", body.get("owner")), ("Timing", body.get("timing")))) if p[1]]
+    foot = [p for p in (((i18n.L("owner"), body.get("owner")), (i18n.L("timing"), body.get("timing")))) if p[1]]
     fh = 0.36 if foot else 0
     if foot:
         runs = []
@@ -2514,11 +2520,11 @@ def initiative(c, spec, slide, body, box):
         res = any(r.get("impact") for r in rows)  # r1-7: each row carries its own result on the right
         rw_ = w * 0.27 if res else 0
         aw = w - lw - 0.3 - (rw_ + 0.3 if res else 0)
-        c.text(x + lw + 0.3, y, aw, 0.3, "Key actions", size=S["header"] + 1, bold=True, color=t["title"])
+        c.text(x + lw + 0.3, y, aw, 0.3, i18n.L("key_actions"), size=S["header"] + 1, bold=True, color=t["title"])
         c.line(x + lw + 0.3, y + 0.34, x + lw + 0.3 + aw, y + 0.34, color=t["primary"], weight=1.25)
         if res:
             rx_ = x + w - rw_
-            c.text(rx_, y, rw_, 0.3, body.get("result_header", "Expected result"), size=S["header"] + 1, bold=True, color=t["highlight"])
+            c.text(rx_, y, rw_, 0.3, body.get("result_header", i18n.L("expected_result")), size=S["header"] + 1, bold=True, color=t["highlight"])
             c.line(rx_, y + 0.34, x + w, y + 0.34, color=t["highlight"], weight=1.25)
         ry = y + 0.46
         rh = (y + h - ry) / max(1, len(rows))
@@ -2550,7 +2556,7 @@ def initiative(c, spec, slide, body, box):
             c.text(x + w * 0.64, by_, w * 0.36 - pw_ - 0.3, bh_, imp["label"], size=S["label"] + 1, bold=True, color=t["title"], align="r", anchor="m")
     elif tpl == "description_case":
         dw = w * 0.33
-        for bx_, bw_, head, col in ((x, dw, "Description", t["primary"]), (x + dw + 0.3, w - dw - 0.3, "Case example · " + (body.get("case") or {}).get("name", ""), t["highlight"])):
+        for bx_, bw_, head, col in ((x, dw, i18n.L("description"), t["primary"]), (x + dw + 0.3, w - dw - 0.3, i18n.L("case_example") + (body.get("case") or {}).get("name", ""), t["highlight"])):
             c.rect(bx_, y + 0.18, bw_ - 0.12, 0.07, fill=col)
             c.rect(bx_, y + 0.32, bw_, h - 0.32, fill=t["white"], line=col, weight=1.25)
             c.text(bx_ + 0.18, y + 0.44, bw_ - 0.36, 0.3, head, size=S["header"], bold=True, color=col)
@@ -2563,7 +2569,7 @@ def initiative(c, spec, slide, body, box):
         _bullets(c, cs.get("bullets", []), cx_, y + 0.86, cw_, h - 1.0 - ib - 0.2, size=dfs, fixed=True)
         if cs.get("impact"):
             iy = y + h - ib - 0.2
-            c.text(cx_, iy - 0.02, 2, 0.26, "Impact", size=S["label"] + 1, bold=True, color=t["title"])
+            c.text(cx_, iy - 0.02, 2, 0.26, i18n.L("impact"), size=S["label"] + 1, bold=True, color=t["title"])
             iw = min(cw_, 6.2)
             c.rect(cx_, iy + 0.28, iw, ib - 0.3, fill=t["primary"])
             c.text(cx_ + 0.25, iy + 0.28, 1.9, ib - 0.3, dp_fmt(spec, cs["impact"]["point"]), size=S["header"] + 17, bold=True,
@@ -2573,20 +2579,20 @@ def initiative(c, spec, slide, body, box):
         desc = body.get("description", [])
         dh = min(1.3, 0.3 + 0.32 * len(desc)) if desc else 0
         if desc:
-            c.text(x, y, w, 0.28, "Description", size=S["header"], bold=True, color=t["title"])
+            c.text(x, y, w, 0.28, i18n.L("description"), size=S["header"], bold=True, color=t["title"])
             c.rect(x, y + 0.32, w, dh, fill=t["white"], line=t["primary"])
             _bullets(c, desc, x + 0.18, y + 0.42, w - 0.36, dh - 0.2, size=S["body"] + 1)
             y += dh + 0.55
             h -= dh + 0.55
         lw = w * 0.55
-        c.text(x, y, lw, 0.28, "Assessment", size=S["header"], bold=True, color=t["title"])
-        c.text(x + lw + 0.3, y, w - lw - 0.3, 0.28, "Prerequisites", size=S["header"], bold=True, color=t["highlight"])
+        c.text(x, y, lw, 0.28, i18n.L("assessment"), size=S["header"], bold=True, color=t["title"])
+        c.text(x + lw + 0.3, y, w - lw - 0.3, 0.28, i18n.L("prerequisites"), size=S["header"], bold=True, color=t["highlight"])
         y += 0.36
         h -= 0.36
         half = h / 2
         pfs = min(fit_size(body.get("pros", []) or ["x"], lw - 0.7, half - 0.2, S["header"] + 3, min_size=11),
                   fit_size(body.get("cons", []) or ["x"], lw - 0.7, half - 0.2, S["header"] + 3, min_size=11))
-        for k, (lab, items, col) in enumerate((("Benefits", body.get("pros", []), t["primary"]), ("Concerns", body.get("cons", []), t["muted"]))):
+        for k, (lab, items, col) in enumerate(((i18n.L("benefits"), body.get("pros", []), t["primary"]), (i18n.L("concerns"), body.get("cons", []), t["muted"]))):
             yy = y + k * half
             _vertical_label(c, x, yy, 0.42, half - 0.1, lab, t["panel"], col)
             _bullets(c, items, x + 0.6, yy + 0.08, lw - 0.7, half - 0.2, size=pfs, fixed=True)
@@ -2735,7 +2741,7 @@ def map_body(c, spec, slide, body, box):
         for code, v in vals.items():
             if v is not None:
                 colors[code] = cols[sum(1 for b in br if v >= b)]
-        labels = [f"Under {f_(br[0])}"] + [f"{f_(a)}–{f_(b)}" for a, b in zip(br, br[1:])] + [f"{f_(br[-1])} or more"]
+        labels = [i18n.L("under").format(x=f_(br[0]))] + [f"{f_(a)}–{f_(b)}" for a, b in zip(br, br[1:])] + [i18n.L("or_more").format(x=f_(br[-1]))]
         legend = list(zip(reversed(cols), reversed(labels)))
         no_data = body["geo"] == "us_states" and any(cc not in colors for cc in regs) or any(cc in listed and cc not in colors for cc in regs)
     elif style == "highlight":
@@ -2797,7 +2803,7 @@ def map_body(c, spec, slide, body, box):
                size=S["small"] - 1, color=t["muted"], align="c")
     # legend: small swatches stacked, in the empty sea (bottom right for the US, bottom left for the world)
     if no_data:
-        legend.append((MAP_LAND, "No data"))
+        legend.append((MAP_LAND, i18n.L("no_data")))
     if legend:
         lh_ = 0.25
         n_ = len(legend) + (1 if body.get("legend_title") else 0)
@@ -2892,7 +2898,7 @@ def marimekko(c, spec, slide, body, box):
     for r, (yy, ch) in zip(rows, first_bands):
         c.text(x, yy, lab_w, ch, r, size=S["label"] + 1, bold=True, color=t["title"], align="r", anchor="m", line_spacing=1.0)
     if body.get("width_label"):
-        c.text(px, bot + 0.34, pw, 0.24, "Column width: " + body["width_label"], size=S["small"], color=t["muted"])
+        c.text(px, bot + 0.34, pw, 0.24, i18n.L("column_width") + body["width_label"], size=S["small"], color=t["muted"])
 
 
 def _ring(c, cx, cy, r_out, r_in, a0, a1, fill, name="ring"):
@@ -2971,7 +2977,7 @@ def landscape(c, spec, slide, body, box):
     fs = min(fit_size([nm], cw - 0.4, chip - 0.06, S["body"] + 1, min_size=10, indent=0, line_spacing=1.0, bold=True, floor=LABEL_MIN) for nm in names)
     head_fs = S["header"]  # one size for every header; no word may break inside a column
     while head_fs > 10 and any(measure.width_pt(wd, FONTS["body"], head_fs, True) / 72 > cw - 0.25
-                               for s_ in segs for wd in s_["label"].split()):
+                               for s_ in segs for wd in measure.tokens(s_["label"])):
         head_fs -= 0.5
     for i, s_ in enumerate(segs):
         sx = x + i * (cw + gap)
@@ -3006,7 +3012,7 @@ def landscape(c, spec, slide, body, box):
         c.rect(kx, ky + 0.03, 0.26, 0.17, fill=t["highlight"] if kind_ == "fill" else t["white"],
                line=None if kind_ == "fill" else t["primary"], weight=1.75)
         kx -= 0.3
-    c.text(x, ky, kx - x, 0.24, body.get("hedge", "Examples, not exhaustive"), size=S["small"], color=t["muted"])
+    c.text(x, ky, kx - x, 0.24, body.get("hedge", i18n.L("examples_hedge")), size=S["small"], color=t["muted"])
 
 
 def from_to(c, spec, slide, body, box):
@@ -3192,7 +3198,7 @@ def problem_statement(c, spec, slide, page_no):
     m = G["margin"]
     W = G["slide_w"] - 2 * m
     pr = spec.raw.get("problem") or {}
-    title = (slide.get("lead_message") or {}).get("text") or "Key questions"
+    title = (slide.get("lead_message") or {}).get("text") or i18n.L("key_questions")
     c.text(m, G["title_top"], G["title_w"], G["title_h"], title, size=S["title"], bold=True, font=t["font_title"], color=t["title"])
     y = G["content_top"] - 0.1
     q = pr.get("statement", "")
@@ -3213,8 +3219,8 @@ def problem_statement(c, spec, slide, page_no):
             c.text(m + 0.7, yy, W - 0.7, rh, sec["question"], size=S["header"] + 2, color=t["title"], anchor="m", line_spacing=1.05)
             c.line(m, yy + rh, m + W, yy + rh, color=t["rule"])
         y += rh * len(qs_) + 0.3
-        terms = [("Decision maker", pr.get("decision_maker", "")), ("Success criteria", "; ".join(pr.get("success_criteria", []))),
-                 ("Timing", pr.get("deadline", "")), ("Out of scope", "; ".join(pr.get("out_of_scope", [])))]
+        terms = [(i18n.L("decision_maker"), pr.get("decision_maker", "")), (i18n.L("success_criteria"), i18n.L("list_sep").join(pr.get("success_criteria", []))),
+                 (i18n.L("timing"), pr.get("deadline", "")), (i18n.L("out_of_scope"), i18n.L("list_sep").join(pr.get("out_of_scope", [])))]
         cw = (W - 3 * 0.3) / 4
         for k, (head, txt) in enumerate(terms):
             xx = m + k * (cw + 0.3)
@@ -3222,10 +3228,10 @@ def problem_statement(c, spec, slide, page_no):
             c.text(xx, y + 0.25, cw, G["content_bottom"] - y - 0.25, txt, size=S["label"] + 1, color=t["text"], line_spacing=1.1)
         c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
         return
-    cells = [("Decision maker", [pr.get("decision_maker", "")]),
-             ("Success criteria", pr.get("success_criteria", [])),
-             ("Timing and accuracy", [x for x in (pr.get("deadline"), pr.get("accuracy") and f"Accuracy needed: {pr['accuracy']}") if x]),
-             ("Out of scope", pr.get("out_of_scope", []) or ["None agreed"])]
+    cells = [(i18n.L("decision_maker"), [pr.get("decision_maker", "")]),
+             (i18n.L("success_criteria"), pr.get("success_criteria", [])),
+             (i18n.L("timing_accuracy"), [x for x in (pr.get("deadline"), pr.get("accuracy") and i18n.L("accuracy_needed").format(x=pr["accuracy"])) if x]),
+             (i18n.L("out_of_scope"), pr.get("out_of_scope", []) or [i18n.L("none_agreed")])]
     cw = (W - 3 * 0.3) / 4
     hgt = G["content_bottom"] - y
     for k, (head, lines) in enumerate(cells):
@@ -3241,7 +3247,7 @@ def exec_summary(c, spec, slide, page_no, pages=None):
     t = c.t
     m = G["margin"]
     W = G["slide_w"] - 2 * m
-    c.text(m, G["title_top"], G["title_w"], G["title_h"], "Executive summary", size=S["title"], bold=True, font=t["font_title"], color=t["title"])
+    c.text(m, G["title_top"], G["title_w"], G["title_h"], i18n.L("executive_summary"), size=S["title"], bold=True, font=t["font_title"], color=t["title"])
     y = 108 / 96
     gt = spec.raw.get("storyline", {}).get("governing_thought")
     if gt:
@@ -3256,7 +3262,8 @@ def exec_summary(c, spec, slide, page_no, pages=None):
         y += gh + 0.22
     n = max(1, len(spec.exec))
     row = (G["content_bottom"] - y) / n
-    tw = W - 0.58 - 1.2
+    pg_w = 1.7 if i18n.lang() == "zh-CN" else 1.1  # "第3–6页" is wider than "p. 3–6"
+    tw = W - 0.58 - (pg_w + 0.1)
     def need(item, f):  # height of one exec item at scale f, measured with real fonts
         hs, bs = round((S["header"] + 2) * f * 2) / 2, round(S["body"] * f * 2) / 2
         h = _est_h(item["text"], tw, hs, 1.15, bold=True)
@@ -3284,7 +3291,7 @@ def exec_summary(c, spec, slide, page_no, pages=None):
         c.text(m + 0.58, y, tw, row - 0.15, paras, size=round(S["body"] * f * 2) / 2, line_spacing=1.15)
         refs = [pages[s] for s in item.get("supports", []) if pages and s in pages]
         if refs:
-            c.text(G["slide_w"] - m - 1.1, y + 0.04, 1.1, 0.3, "p. " + _page_ranges(refs), size=S["label"], color=t["muted"], align="r")
+            c.text(G["slide_w"] - m - pg_w, y + 0.04, pg_w, 0.3, i18n.page_ref(_page_ranges(refs)), size=S["label"], color=t["muted"], align="r")
         if i < n - 1:
             c.line(m, y + row - 0.12, G["slide_w"] - m, y + row - 0.12, color=t["rule"])
         y += row
@@ -3299,12 +3306,12 @@ def end_page(c, spec, slide, page_no):
     story = spec.raw.get("storyline", {})
     steps = story.get("next_steps", [])
     takeaways = story.get("key_takeaways", [])
-    title = "Key takeaways and next steps" if takeaways and steps else ("Key takeaways" if takeaways else "Next steps")
+    title = i18n.L("takeaways_and_next") if takeaways and steps else (i18n.L("key_takeaways") if takeaways else i18n.L("next_steps"))
     c.text(m, G["title_top"], G["title_w"], G["title_h"], title, size=S["title"], bold=True, font=t["font_title"], color=t["title"])
     y0 = G["content_top"] - 0.25
     lw = W * 0.45 if takeaways and steps else (W if takeaways else 0)
     if takeaways:
-        c.text(m, y0, lw, 0.3, "Key takeaways", size=S["header"] + 1, bold=True, color=t["title"])
+        c.text(m, y0, lw, 0.3, i18n.L("key_takeaways"), size=S["header"] + 1, bold=True, color=t["title"])
         c.line(m, y0 + 0.38, m + lw, y0 + 0.38, color=t["primary"], weight=1.5)
         _bullets(c, takeaways, m, y0 + 0.55, lw, G["content_bottom"] - y0 - 0.55,
                  size=fit_size(takeaways, lw, G["content_bottom"] - y0 - 0.55, S["body"] + 2, line_spacing=1.15))
@@ -3313,10 +3320,10 @@ def end_page(c, spec, slide, page_no):
         pw = W - (px - m)
         # a table: action | owner | timing
         cols = [pw * 0.62, pw * 0.2, pw * 0.18]
-        heads = ["Action", "Owner", "Timing"]
+        heads = [i18n.L("action"), i18n.L("owner"), i18n.L("timing")]
         hx = px
-        for hd, cw in zip(heads, cols):
-            c.text(hx + (0.6 if hd == "Action" else 0), y0, cw, 0.3, hd, size=S["header"], bold=True, color=t["muted"])
+        for i_hd, (hd, cw) in enumerate(zip(heads, cols)):
+            c.text(hx + (0.6 if i_hd == 0 else 0), y0, cw, 0.3, hd, size=S["header"], bold=True, color=t["muted"])
             hx += cw
         c.line(px, y0 + 0.38, px + pw, y0 + 0.38, color=t["primary"], weight=1.5)
         top = y0 + 0.5
@@ -3367,7 +3374,7 @@ def section_divider(c, spec, slide, page_no):
     sec = spec.sections.get(slide.get("section_id"), {})
     pw = 4.4
     c.rect(0, 0, pw, G["slide_h"], fill=t["primary"])
-    c.text(m, 1.0, pw - 2 * m, 0.3, "SECTION", size=S["label"], bold=True, color=t["white"])
+    c.text(m, 1.0, pw - 2 * m, 0.3, i18n.L("section"), size=S["label"], bold=True, color=t["white"])
     c.text(m, 1.3, pw - 2 * m, 2.6, sec.get("id", ""), size=150 if len(sec.get("id", "")) <= 2 else 100, bold=True,
            font=t["font_title"], color=t["white"], anchor="t", line_spacing=0.85)
     # tracker: every section, current one in white; sub-sections of the current one indented below it
@@ -3401,7 +3408,7 @@ def agenda_tracker(c, spec, slide, page_no, pages=None):
     t = c.t
     m = G["margin"]
     W = G["slide_w"] - 2 * m
-    title = (slide.get("lead_message") or {}).get("text") or "Contents"
+    title = (slide.get("lead_message") or {}).get("text") or i18n.L("contents")
     c.text(m, G["title_top"], G["title_w"], G["title_h"], title, size=S["title"], bold=True, font=t["font_title"], color=t["title"])
     cur = slide.get("section_id")
     first = _section_pages(spec, pages or {})
@@ -3412,7 +3419,7 @@ def agenda_tracker(c, spec, slide, page_no, pages=None):
     y0 = G["content_top"] - 0.1
     # sub-section rows take 60% of a section row
     rh = min(1.0, (G["content_bottom"] - y0) / max(1, n_top + 0.6 * n_sub))
-    nw, pgw = 0.9, 0.9
+    nw, pgw = 0.9, (1.15 if i18n.lang() == "zh-CN" else 0.9)
     tw = W - nw - pgw - 0.3
     c.line(m, y0, m + W, y0, color=t["primary"], weight=1.5)
     yy = y0
@@ -3438,7 +3445,7 @@ def agenda_tracker(c, spec, slide, page_no, pages=None):
             c.text(m + nw + 0.2, yy, tw - 0.2, h, f"{s_id}   {sec['title']}", size=S["header"] + 2, bold=on, anchor="m",
                    color=t["title"] if on else t["muted"], line_spacing=1.0)
         if s_id in first:
-            c.text(m + W - pgw, yy, pgw - 0.15, h, f"p. {first[s_id]}", size=S["label"] + 1 - lvl, anchor="m", align="r",
+            c.text(m + W - pgw, yy, pgw - 0.15, h, i18n.page_ref(first[s_id]), size=S["label"] + 1 - lvl, anchor="m", align="r",
                    color=t["placeholder"] if dim else t["muted"])
         if lvl == 0 or (rows.index((s_id, lvl)) + 1 < len(rows) and rows[rows.index((s_id, lvl)) + 1][1] == 0):
             c.line(m, yy + h, m + W, yy + h, color=t["rule"])
@@ -3446,10 +3453,10 @@ def agenda_tracker(c, spec, slide, page_no, pages=None):
     if app:  # dc3, cap23: the appendix is the last item of the contents
         dim = cur is not None
         c.text(m + 0.25, yy, nw - 0.25, rh, "A", size=30, bold=True, font=t["font_title"], anchor="m", color=t["gray_mid"] if dim else t["primary"])
-        c.text(m + nw, yy, tw, rh, "Appendix", size=S["header"] + 7, bold=True, font=t["font_title"], anchor="m",
+        c.text(m + nw, yy, tw, rh, i18n.L("appendix"), size=S["header"] + 7, bold=True, font=t["font_title"], anchor="m",
                color=t["placeholder"] if dim else t["title"])
         if pages and app["id"] in pages:
-            c.text(m + W - pgw, yy, pgw - 0.15, rh, f"p. {pages[app['id']]}", size=S["label"] + 1, anchor="m", align="r",
+            c.text(m + W - pgw, yy, pgw - 0.15, rh, i18n.page_ref(pages[app["id"]]), size=S["label"] + 1, anchor="m", align="r",
                    color=t["placeholder"] if dim else t["muted"])
         c.line(m, yy + rh, m + W, yy + rh, color=t["rule"])
     c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
@@ -3461,19 +3468,20 @@ def appendix_divider(c, spec, slide, page_no, pages=None):
     m = G["margin"]
     pw = 4.4
     c.rect(0, 0, pw, G["slide_h"], fill=t["primary"])
-    c.text(m, 1.3, pw - 2 * m, 1.0, "Appendix", size=44, bold=True, font=t["font_title"], color=t["white"], anchor="t")
+    c.text(m, 1.3, pw - 2 * m, 1.0, i18n.L("appendix"), size=44, bold=True, font=t["font_title"], color=t["white"], anchor="t")
     c.rect(m, 2.45, 0.9, 0.05, fill=t["highlight"])
     tx = pw + 0.8
     tw = G["slide_w"] - tx - m
     back = [s for s in spec.raw["slides"] if s["role"] == "backup"]
     top = 1.0
     rh = min(0.55, (G["slide_h"] - 1.6 - top) / max(1, len(back)))
-    c.text(tx, top - 0.45, tw, 0.35, "Contents", size=S["header"], bold=True, color=t["title"])
+    c.text(tx, top - 0.45, tw, 0.35, i18n.L("contents"), size=S["header"], bold=True, color=t["title"])
     for i, s in enumerate(back):
         yy = top + i * rh
         c.text(tx, yy, tw - 0.9, rh, (s.get("lead_message") or {}).get("text", ""), size=S["body"], color=t["text"], anchor="m", line_spacing=1.0)
         if pages and s["id"] in pages:
-            c.text(tx + tw - 0.8, yy, 0.8, rh, f"p. {pages[s['id']]}", size=S["label"] + 1, color=t["muted"], anchor="m", align="r")
+            pg = 1.15 if i18n.lang() == "zh-CN" else 0.8
+            c.text(tx + tw - pg, yy, pg, rh, i18n.page_ref(pages[s["id"]]), size=S["label"] + 1, color=t["muted"], anchor="m", align="r")
         c.line(tx, yy + rh, tx + tw, yy + rh, color=t["rule"])
     c.text(G["slide_w"] - m - 0.5, G["source_top"], 0.5, G["line_h"], str(page_no), size=S["source"], color=t["muted"], align="r")
 
@@ -3772,8 +3780,8 @@ def process(c, spec, slide, body, box):
         # each step = one dimension: header, detail[0] = from, detail[1] = to
         lw = w * 0.24
         cw = (w - lw - 0.5) / 2
-        c.text(x + lw, y, cw, 0.35, "From", size=S["header"] + 1, bold=True, color=t["muted"])
-        c.text(x + lw + cw + 0.5, y, cw, 0.35, "To", size=S["header"] + 1, bold=True, color=t["highlight"])
+        c.text(x + lw, y, cw, 0.35, i18n.L("from"), size=S["header"] + 1, bold=True, color=t["muted"])
+        c.text(x + lw + cw + 0.5, y, cw, 0.35, i18n.L("to"), size=S["header"] + 1, bold=True, color=t["highlight"])
         c.line(x, y + 0.42, x + w, y + 0.42, color=t["primary"], weight=1.5)
         rh = (h - 0.5) / n
         for i, s_ in enumerate(steps):
@@ -3803,7 +3811,7 @@ def process(c, spec, slide, body, box):
         bx = cx + (0.15 if i else 0)
         bw = cw - overlap - 0.25
         top = y + ch_h + 0.22
-        c.text(bx, top, bw, 0.25, f"STEP {i + 1}", size=S["small"] - 1, bold=True, color=t["highlight"] if emph else t["muted"])
+        c.text(bx, top, bw, 0.25, i18n.L("step").format(n=i + 1), size=S["small"] - 1, bold=True, color=t["highlight"] if emph else t["muted"])
         _bullets(c, s_.get("detail", []), bx, top + 0.3, bw, y + h - top - 0.3 - _reserve(slide, s_), size=common, fixed=True)
         _box_bottom(c, spec, slide, s_, bx, y + h, bw, emph)
         if i < n - 1:
@@ -3872,7 +3880,7 @@ def timeline(c, spec, slide, body, box):
                 lsize -= 0.5
                 nl = _lines(b["label"], bw, lsize, bold=emph)
             fam_ = FONTS["body"]
-            word_w = max((measure.width_pt(wd, fam_, lsize, bool(emph)) / 72 for wd in b.get("label", "").split()), default=0)
+            word_w = max((measure.width_pt(wd, fam_, lsize, bool(emph)) / 72 for wd in measure.tokens(b.get("label", ""))), default=0)
             outside = b.get("label") and word_w > bw - 0.18  # a word wider than the bar would break mid-word inside it
             if outside:
                 nl = 1
@@ -3977,7 +3985,7 @@ def tree(c, spec, slide, body, box):
                     c.label_in(op, node["operator"], size=S["label"], bold=True, color=t["title"])
     draw(root, 0, y)
     if body.get("mece_note"):
-        c.text(x, y + h - 0.28, w, 0.28, [[("MECE: ", {"bold": True, "color": t["muted"]}), (body["mece_note"], {"color": t["muted"]})]], size=S["label"])
+        c.text(x, y + h - 0.28, w, 0.28, [[(i18n.L("mece"), {"bold": True, "color": t["muted"]}), (body["mece_note"], {"color": t["muted"]})]], size=S["label"])
 
 
 def levers(c, spec, slide, body, box):
@@ -4047,7 +4055,7 @@ def levers(c, spec, slide, body, box):
     if total:
         ry = y + len(items) * rh
         c.line(x, ry, x + w, ry, color=t["primary"], weight=1.5)
-        c.text(x + 0.62, ry, tw, rh, "Total", size=S["body"] + 1, bold=True, color=t["title"], anchor="m")
+        c.text(x + 0.62, ry, tw, rh, i18n.L("total"), size=S["body"] + 1, bold=True, color=t["title"], anchor="m")
         tv = spec.value(total)
         c.text(x + w - 1.6, ry, 1.6, rh, dp_fmt(spec, total), size=S["header"] + 8, bold=True, font=t["font_title"],
                color=t["placeholder"] if tv is None else t["highlight"], anchor="m", align="r")
@@ -4058,15 +4066,16 @@ def case(c, spec, slide, body, box):
     t = c.t
     top = y
     if body.get("subject"):
-        sh_ = _est_h("CASE  " + body["subject"], w, S["body"], 1.0, bold=True)
-        c.text(x, y, w, sh_, [[("CASE  ", {"bold": True, "color": t["highlight"]}), (body["subject"], {"bold": True, "color": t["title"]})]],
+        case_k = i18n.L("case")
+        sh_ = _est_h(case_k + body["subject"], w, S["body"], 1.0, bold=True)
+        c.text(x, y, w, sh_, [[(case_k, {"bold": True, "color": t["highlight"]}), (body["subject"], {"bold": True, "color": t["title"]})]],
                size=S["body"], line_spacing=1.0)
         top += sh_ + 0.15
     hh = y + h - top
     gap = 0.35
     iw = w * 0.32
     cw = (w - iw - 2 * gap) / 2
-    labels = (body.get("situation_header") or "Situation", body.get("approach_header") or "Approach")
+    labels = (body.get("situation_header") or i18n.L("situation"), body.get("approach_header") or i18n.L("approach"))
     # both headers get the height of the taller one, so the rules under them line up
     lh_ = max(_est_h(lab, cw, S["header"] + 1, 1.0, bold=True) for lab in labels)
     for k, (lab, items) in enumerate(((labels[0], body.get("situation", [])), (labels[1], body.get("approach", [])))):
@@ -4079,7 +4088,7 @@ def case(c, spec, slide, body, box):
             c.rect(cx + cw + gap / 2 - 0.09, top + hh / 2, 0.18, 0.3, fill=t["gray_light"], shape=MSO_SHAPE.CHEVRON)
     ix = x + 2 * (cw + gap)
     c.rect(ix, top, iw, hh, fill=t["primary"])
-    c.text(ix + 0.3, top + 0.22, iw - 0.6, 0.32, "Impact", size=S["header"] + 1, bold=True, color=t["white"])
+    c.text(ix + 0.3, top + 0.22, iw - 0.6, 0.32, i18n.L("impact"), size=S["header"] + 1, bold=True, color=t["white"])
     imp = body.get("impact", [])
     step = (hh - 0.75) / max(1, len(imp))
     for i, it in enumerate(imp):
@@ -4134,7 +4143,7 @@ def basis_strip(c, spec, basis, box):
     x, y, w, h = box
     t = c.t
     lab_w = 1.25
-    c.text(x, y, lab_w - 0.1, h, basis.get("header") or "How we estimated it", size=S["label"] + 1, bold=True,
+    c.text(x, y, lab_w - 0.1, h, basis.get("header") or i18n.L("how_estimated"), size=S["label"] + 1, bold=True,
            color=t["title"], anchor="m")
     equation_row(c, spec, basis["terms"], (x + lab_w, y, w - lab_w, h))
 
@@ -4147,7 +4156,7 @@ def equation_body(c, spec, body, box):
     ass = body.get("assumptions", [])
     if ass:
         ay = y + eh + 0.4
-        c.text(x, ay, w, 0.32, body.get("assumptions_header") or "Assumptions", size=S["header"] + 1, bold=True, color=t["title"])
+        c.text(x, ay, w, 0.32, body.get("assumptions_header") or i18n.L("assumptions"), size=S["header"] + 1, bold=True, color=t["title"])
         c.line(x, ay + 0.4, x + w, ay + 0.4, color=t["primary"], weight=1.5)
         _bullets(c, ass, x, ay + 0.55, w, y + h - ay - 0.55,
                  size=fit_size(ass, w, y + h - ay - 0.55, S["body"] + 1, line_spacing=1.15))
@@ -4161,7 +4170,7 @@ def bartable(c, spec, slide, body, box):
     cols, rows = body["columns"], body["rows"]
     kinds = [col.get("kind", "bar") for col in cols]
     fam = FONTS["body"]
-    longest = max(measure.width_pt(wd, fam, S["body"] + 1, True) / 72 for r in rows for wd in r["label"].split())
+    longest = max(measure.width_pt(wd, fam, S["body"] + 1, True) / 72 for r in rows for wd in measure.tokens(r["label"]))
     lab_w = min(max(w * 0.16, longest + 0.3), w * 0.3)
     text_n, bar_n = kinds.count("text"), kinds.count("bar")
     rest = w - lab_w
@@ -4254,7 +4263,7 @@ def dumbbell(c, spec, slide, body, box):
         c.text(lx + 0.26, y + 0.02, nw_, 0.34, nm, size=S["label"] + 1, color=t["text"], anchor="m")
         lx += 0.26 + nw_ + 0.3
     if has_change:
-        c.text(x + w - ch_w, y + 0.02, ch_w, 0.34, body.get("change_header") or "Change", size=S["label"] + 1, bold=True,
+        c.text(x + w - ch_w, y + 0.02, ch_w, 0.34, body.get("change_header") or i18n.L("change"), size=S["label"] + 1, bold=True,
                color=t["muted"], align="r", anchor="m")
     top = y + leg_h + 0.05
     c.line(x, top, x + w, top, color=t["primary"], weight=1.5)
@@ -4335,7 +4344,7 @@ def model_body(c, spec, body, box):
     tw = w * 0.56
     tx2 = x + tw + gap
     tw2 = w - tw - gap
-    cols = [("Driver", 0.27), ("Value", 0.19), ("Basis", 0.30), ("Range", 0.24)]
+    cols = [("driver", 0.27), ("value", 0.19), ("basis", 0.30), ("range", 0.24)]
     pad = 0.18  # space between the right-aligned value and the basis text
     head_h = 0.42
     res_h = 0.75
@@ -4344,8 +4353,8 @@ def model_body(c, spec, body, box):
     # headers
     cx = x
     for name, f in cols:
-        c.text(cx + (pad if name == "Basis" else 0), y, tw * f - 0.08, head_h - 0.08, name, size=S["label"], bold=True, color=t["muted"], anchor="b",
-               align="r" if name in ("Value", "Range") else "l")
+        c.text(cx + (pad if name == "basis" else 0), y, tw * f - 0.08, head_h - 0.08, i18n.L(name), size=S["label"], bold=True, color=t["muted"], anchor="b",
+               align="r" if name in ("value", "range") else "l")
         cx += tw * f
     c.text(tx2, y, tw2, head_h - 0.08, body.get("sensitivity_header") or body["result"]["label"], size=S["label"],
            bold=True, color=t["muted"], anchor="b")
@@ -4367,7 +4376,7 @@ def model_body(c, spec, body, box):
                  (dv["basis"], "l", False, t["muted"]), (range_fmt(rg["low"], rg["high"], d.get("unit")) if rg else "—", "r", False, t["text"])]
         cx = x
         for (txt, al, bold, col), (name, f) in zip(cells, cols):
-            px = pad if name == "Basis" else 0
+            px = pad if name == "basis" else 0
             cw = tw * f - 0.08 - px
             size = fit_size([txt], cw, rh - 0.08, S["body"], min_size=10, indent=0, line_spacing=1.0, bold=bold)
             c.text(cx + px, ry, cw, rh, txt, size=size, bold=bold, color=col, align=al, anchor="m", line_spacing=1.0)
@@ -4401,12 +4410,12 @@ def model_body(c, spec, body, box):
     if ends and base is not None:
         xb = to_x(base)
         c.line(xb, y + head_h + 0.04, xb, ry, color=t["title"], weight=1, dash=True)
-        c.text(xb - 1.2, ry + 0.06, 2.4, 0.3, f"Base {fmt(base, unit)}", size=S["label"], bold=True, color=t["title"], align="c")
+        c.text(xb - 1.2, ry + 0.06, 2.4, 0.3, i18n.L("base").format(x=fmt(base, unit)), size=S["label"], bold=True, color=t["title"], align="c")
         lx = tx2 + tw2 - 2.9
         c.rect(lx, ry + 0.46, 0.16, 0.16, fill=low_c)
-        c.text(lx + 0.22, ry + 0.4, 1.2, 0.28, "driver at low", size=S["small"], color=t["muted"], anchor="m")
+        c.text(lx + 0.22, ry + 0.4, 1.2, 0.28, i18n.L("driver_low"), size=S["small"], color=t["muted"], anchor="m")
         c.rect(lx + 1.45, ry + 0.46, 0.16, 0.16, fill=high_c)
-        c.text(lx + 1.67, ry + 0.4, 1.2, 0.28, "driver at high", size=S["small"], color=t["muted"], anchor="m")
+        c.text(lx + 1.67, ry + 0.4, 1.2, 0.28, i18n.L("driver_high"), size=S["small"], color=t["muted"], anchor="m")
 
 
 # ---------------------------------------------------------------- entry
@@ -4497,8 +4506,44 @@ def layout_check(slide, page_no, body_font="Arial"):
     return out
 
 
+def _parts(part, seen=None):
+    """The presentation and every related part (slides, charts, theme). Relationships can cycle."""
+    seen = seen if seen is not None else set()
+    if part in seen:
+        return
+    seen.add(part)
+    yield part
+    for rel in part.rels.values():
+        if rel.is_external:
+            continue
+        yield from _parts(rel.target_part, seen)
+
+
+def _stamp_cjk(prs):
+    """Set the East Asian typeface and zh-CN language on every run. Latin faces stay the theme pair,
+    so English words in a Chinese deck keep Georgia or Arial and Han uses Noto CJK.
+    Slides and charts are separate package parts; presentation.xml itself has no runs."""
+    if i18n.lang() != "zh-CN":
+        return
+    for part in _parts(prs.part):
+        root = getattr(part, "_element", None)
+        if root is None:
+            continue
+        for rPr in root.iter(qn("a:rPr")):
+            if rPr.get("lang") in (None, "en-US"):
+                rPr.set("lang", "zh-CN")
+        for latin in root.iter(qn("a:latin")):
+            parent = latin.getparent()
+            ea = parent.find(qn("a:ea"))
+            if ea is None:
+                ea = etree.Element(qn("a:ea"))
+                latin.addnext(ea)
+            ea.set("typeface", i18n.ea_face(latin.get("typeface")))
+
+
 def render(spec_dict, out_path, theme=None, font_pair=None):
     spec = Spec(spec_dict)
+    i18n.set_lang((spec.meta or {}).get("language"))
     tok = tokens.resolve(theme or spec.meta.get("theme"), font_pair or spec.meta.get("font_pair"))
     FONTS.update(body=tok["font_body"], title=tok["font_title"])
     prs = Presentation()
@@ -4534,5 +4579,9 @@ def render(spec_dict, out_path, theme=None, font_pair=None):
         own = [re.sub(r"^slide [^:]+: ", "", w_) for w_ in SIDEBAR_WARN]
         warnings += layout_check(slide, i, tok["font_body"]) + [f"p{i} (slide {sl['id']}): {w_}" for w_ in own]
         SIDEBAR_WARN.clear()
+    if i18n.lang() == "zh-CN" and not measure.cjk_ready():
+        warnings.append("Chinese glyphs are measured at one em each because Noto Sans CJK SC and Noto Serif CJK SC "
+                        "are not installed; layout checks stay approximate until those fonts are on the machine")
+    _stamp_cjk(prs)
     prs.save(out_path)
     return {"path": out_path, "slides": len(spec_dict["slides"]), "theme": tok["theme"], "font_pair": tok["font_pair"], "warnings": warnings}
