@@ -55,7 +55,7 @@ QA: fail if an `equation` body (content or backup) has two inputs, or only + and
 
 - **A-01** Numbers in the title appear on the slide (a total bar, highlighted bar, callout or sidebar). QA: title numbers are declared in `lead_message.numbers` with a data_ref shown in the body or sidebar.
 - **A-02** Highlight only what the title names; everything else stays neutral. QA: chart `highlight` = title `highlights`; callout and statement emphasis must be words of the title.
-- **A-03** Titles: 2 lines recommended; warn at 22–25 words or 3 lines; fail above 25 words. (Median 14 words; 90% ≤ 20.)
+- **A-03** Titles: 2 lines recommended; warn at 22–25 words or 3 lines; fail above 25 words. (Median 14 words; 90% ≤ 20.) For `zh-CN`, three characters count as one word (the width of an English word), so the same limits are about 63 and 75 characters; a count of spaces would call a Chinese sentence one word.
 - **A-04** A count word in the title equals the number of elements ("three levers" = 3 rows).
 - **A-05** A two-clause title ("X rose, while Y fell") gets a two-panel slide.
 - **A-06** Chart slides carry a unit line: "**Metric**, unit, period".

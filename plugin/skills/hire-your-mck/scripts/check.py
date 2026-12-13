@@ -5,6 +5,15 @@ Exit code 1 if any rule fails. Warnings do not fail.
 """
 import argparse, json, re, sys, pathlib
 
+_here_m = pathlib.Path(__file__).resolve().parent
+for _c in (_here_m, _here_m.parent, _here_m.parent.parent):
+    if (_c / "renderer" / "measure.py").exists():
+        if str(_c) not in sys.path:
+            sys.path.insert(0, str(_c))
+        break
+from renderer.measure import has_cjk, word_equivalents  # noqa: E402
+from renderer.messages_zh import tr as _tr  # noqa: E402
+
 ap = argparse.ArgumentParser()
 ap.add_argument("spec")
 _here = pathlib.Path(__file__).resolve().parent
@@ -13,8 +22,12 @@ ap.add_argument("--schema", default=str(next((c for c in _candidates if c.exists
                 help="defaults to storyline.schema.json next to this script (skill build) or docs/spec/ in the repo")
 a = ap.parse_args()
 spec = json.load(open(a.spec))
+_LANG = (spec.get("meta") or {}).get("language") or "en-US"
+_DEN = 0.5 if _LANG == "zh-CN" else 1.0  # a Han character is about twice as wide as a Latin one
 results = []
 def out(rule, status, detail, slide=None):
+    if _LANG == "zh-CN":
+        detail = _tr(detail, _LANG)
     results.append((rule, status, slide, detail))
 
 # 1. schema
@@ -153,10 +166,21 @@ if _back and (nav or spec["mode"] == "deck_deep"):
         out("L-03", "warn", "backup slides start without an appendix_divider; long decks open the appendix with its own divider (R9)")
 # A-09: titles read as one story but not one template (0 of 2,001 reference titles use ", so"; 55% are one clause)
 _titles = [(s["id"], s["lead_message"]["text"]) for s in content]
-_FORMS = {", so": r",\s+so\b", "colon": r":", "dash": r"\s[—–-]\s", ", and": r",\s+and\b", ", but": r",\s+but\b|\bhowever\b",
-          ", while": r"\bwhile\b|\bwhereas\b", ", with": r",\s+with\b", ", which": r",\s+which\b"}
-def _form(txt):
-    return next((k for k, p in _FORMS.items() if re.search(p, txt, re.I)), "one clause" if "," not in txt else "other")
+if _LANG == "zh-CN":
+    _FORMS = {"，所以": r"[，,]\s*所以|，因此", "colon": r"[:：]", "dash": r"——|\s[—–-]\s",
+              "，并且": r"[，,]\s*(并且|而且|同时)", "，但是": r"[，,]\s*但", "，而": r"[，,]\s*而"}
+
+    def _form(txt):
+        hit = next((k for k, p in _FORMS.items() if re.search(p, txt)), None)
+        if hit:
+            return hit
+        return "one clause" if not re.search(r"[,，]", txt) else "other"
+else:
+    _FORMS = {", so": r",\s+so\b", "colon": r":", "dash": r"\s[—–-]\s", ", and": r",\s+and\b", ", but": r",\s+but\b|\bhowever\b",
+              ", while": r"\bwhile\b|\bwhereas\b", ", with": r",\s+with\b", ", which": r",\s+which\b"}
+
+    def _form(txt):
+        return next((k for k, p in _FORMS.items() if re.search(p, txt, re.I)), "one clause" if "," not in txt else "other")
 if len(_titles) >= 8:
     from collections import Counter as _C
     forms = [_form(x) for _, x in _titles]
@@ -206,8 +230,11 @@ for s in content:
                 if cur in seen:
                     out("OC-01", "fail", f"org chart has a cycle through {n['id']}", s["id"]); break
                 seen.add(cur); cur = par[cur]
-            if len(n["label"].split()) > 6:
-                out("OC-02", "warn", f"box '{n['label'][:30]}' has more than 6 words; put the detail in roles", s["id"])
+            if word_equivalents(n["label"], _LANG) > 6:
+                if _LANG == "zh-CN" and has_cjk(n["label"]):
+                    out("OC-02", "warn", f"box '{n['label'][:30]}' is longer than 6 word-equivalents (about 18 characters); put the detail in roles", s["id"])
+                else:
+                    out("OC-02", "warn", f"box '{n['label'][:30]}' has more than 6 words; put the detail in roles", s["id"])
         lev = {}
         def _d(i, k=0):
             return k if not par.get(i) or par[i] not in ids or k > 20 else _d(par[i], k + 1)
@@ -337,11 +364,18 @@ for s in spec["slides"]:
     if s["role"] not in ("content", "backup"):
         continue
     lm = s["lead_message"]; body = s.get("body"); pts = list(points(body)) + list(points(s.get("layout"))) + list(points(s.get("basis")))
-    # A-03 title length
-    words = len(lm["text"].split())
-    if words > 25: out("A-03", "fail", f"title has {words} words (max 25)", sid)
-    elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
-    if lm["text"].rstrip().endswith("."): out("D8", "warn", "title ends with a period", sid)
+    # A-03 title length. Chinese has no spaces, so a sentence would count as one word; 3 characters ≈ one English word.
+    words = word_equivalents(lm["text"], _LANG)
+    if _LANG == "zh-CN" and has_cjk(lm["text"]):
+        shown = f"{words:.1f}".rstrip("0").rstrip(".")
+        if words > 25: out("A-03", "fail", f"title has {shown} word-equivalents (max 25; 3 Chinese characters count as one word)", sid)
+        elif words > 21: out("A-03", "warn", f"title has {shown} word-equivalents (about 63 characters is two lines; 3 characters count as one word)", sid)
+    else:
+        words = int(words)
+        if words > 25: out("A-03", "fail", f"title has {words} words (max 25)", sid)
+        elif words > 21: out("A-03", "warn", f"title has {words} words (90% of observed titles ≤20)", sid)
+    if lm["text"].rstrip().endswith(".") or (_LANG == "zh-CN" and lm["text"].rstrip().endswith("。")):
+        out("D8", "warn", "title ends with a period", sid)
     # A-01 numbers in title appear on slide
     nums = re.findall(r"[$~]?\d[\d,.]*\s?(?:%|x|M|B|K|pp|p\.p\.)?", re.sub(r"\(\d+/\d+\)|\b\d+\s?[–-]\s?\d+(?=\s+[a-z])", "", lm["text"]))  # "(1/2)" continuations
     nums = [n for n in nums if not re.fullmatch(r"(19|20)\d\d(s)?", n.strip().rstrip(",.;:"))]  # years are not claims
@@ -386,9 +420,13 @@ for s in spec["slides"]:
     # A-12 density
     if s.get("status") != "ghost" and s.get("archetype") != "statement" and body:
         n_chars = slide_chars(s)
-        low = 300 if body.get("kind") in ("chart", "panels", "tree", "matrix", "cost_curve", "org", "map", "marimekko", "donut", "venn", "landscape", "bartable", "model", "dumbbell") else 450  # exhibits carry the message
-        if n_chars < low: out("A-12", "warn", f"slide text is ~{n_chars} chars; references run 670–1,110 (target 600–1,100, charts ≥300)", sid)
-        elif n_chars > 1300: out("A-12", "warn", f"slide text is ~{n_chars} chars; above 1,300 reads as crowded", sid)
+        low = (300 if body.get("kind") in ("chart", "panels", "tree", "matrix", "cost_curve", "org", "map", "marimekko", "donut", "venn", "landscape", "bartable", "model", "dumbbell") else 450) * _DEN  # exhibits carry the message
+        if _LANG == "zh-CN":
+            if n_chars < low: out("A-12", "warn", f"slide text is ~{n_chars} chars; Chinese slides target about 300–550 characters (charts ≥150) because each character is full-width", sid)
+            elif n_chars > 1300 * _DEN: out("A-12", "warn", f"slide text is ~{n_chars} chars; above about 650 full-width characters reads as crowded", sid)
+        else:
+            if n_chars < low: out("A-12", "warn", f"slide text is ~{n_chars} chars; references run 670–1,110 (target 600–1,100, charts ≥300)", sid)
+            elif n_chars > 1300: out("A-12", "warn", f"slide text is ~{n_chars} chars; above 1,300 reads as crowded", sid)
         for it in ([] if body.get("kind") == "bartable" else body.get("columns", [])) + body.get("items", []) + body.get("steps", []):
             if isinstance(it, dict) and "header" in it and len(it.get("detail", [])) < 3:
                 out("A-12", "warn", f"'{it['header'][:30]}' has {len(it.get('detail', []))} bullets (want 3–5)", sid); break
@@ -398,8 +436,12 @@ for s in spec["slides"]:
         sb = lay.get("sidebar") or {}
         if lay.get("variant") == "takeaway_sidebar":
             sb_chars = sum(len(x) for x in [sb.get("header", ""), sb.get("caption", "")] + sb.get("bullets", []) + [r["header"] + r["detail"] for r in sb.get("reasons", [])])
-            if sb_chars < 160 and not sb.get("rows"):
-                out("A-12", "warn", f"takeaway sidebar has ~{sb_chars} chars and no rows; it will look empty below the first line", sid)
+            sb_floor = 160 * _DEN
+            if sb_chars < sb_floor and not sb.get("rows"):
+                if _LANG == "zh-CN":
+                    out("A-12", "warn", f"takeaway sidebar has ~{sb_chars} chars and no rows; a Chinese sidebar needs about 80 characters or it looks empty below the first line", sid)
+                else:
+                    out("A-12", "warn", f"takeaway sidebar has ~{sb_chars} chars and no rows; it will look empty below the first line", sid)
         if s.get("callout") and body.get("kind") == "table":
             missing = [r["label"] for r in body["rows"] if r["label"] != s["callout"]["target"] and not r.get("note") and not r.get("benchmark")]
             if missing:
@@ -549,7 +591,7 @@ def _eval(expr):
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub): return -ev(n.operand)
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
         if isinstance(n, ast.Name) and n.id in env: return env[n.id]
-        raise ValueError(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / only; spaces around '-')")
+        raise ValueError(_tr(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / only; spaces around '-')", _LANG))
     return ev(ast.parse(e, mode="eval"))
 for d in dps.values():
     if d.get("calc"):
@@ -745,6 +787,8 @@ for path, txt in _all_text({k: v for k, v in spec.items() if k not in ("inputs",
         out("units", "warn", f"sentence uses 'Nx'; write 'N times' (x is for labels and pills): \"{txt[:60]}\"")
     if sentence and re.search(r"\bvs\.?\s", txt):
         out("units", "warn", f"sentence uses 'vs.'; write 'compared with': \"{txt[:60]}\"")
+    if _LANG == "zh-CN" and sentence and re.search(r"\d\s?个点", txt):
+        out("units", "fail", f"'个点' after a number at {path}: write '个百分点' in sentences, 'pp' in labels: \"{txt[:60]}\"")
 # A-12 (F3): sidebar value rows (label + number + bar) on at most a third of content slides, never two in a row
 row_slides = [s for s in content if s.get("status") != "ghost"]
 has_rows = [bool(((s.get("layout") or {}).get("sidebar") or {}).get("rows")) for s in row_slides]
@@ -760,7 +804,12 @@ if spec["mode"] == "deck_detailed":
     if n_ph:
         out("B-12", "warn", f"full deck still has {n_ph} '?' value(s): ask the user (multiple choice, with a recommended value and its basis) or estimate it from sourced inputs (B-08) before rendering")
 # B-05 deck level: key takeaways that restate the exec summary
-def _words(t): return set(re.findall(r"[a-z0-9%$.]+", t.lower())) - {"the", "a", "an", "and", "of", "to", "in", "our", "is", "by", "for", "with", "at"}
+def _words(t):
+    latin = set(re.findall(r"[a-z0-9%$.]+", t.lower())) - {"the", "a", "an", "and", "of", "to", "in", "our", "is", "by", "for", "with", "at"}
+    if _LANG != "zh-CN":
+        return latin
+    chars = re.findall(r"[\u3400-\u9fff]", t)
+    return latin | {a + b for a, b in zip(chars, chars[1:])}
 for kt in spec["storyline"].get("key_takeaways", []):
     for it in spec["storyline"]["exec_summary"]:
         a_, b_ = _words(kt), _words(it["text"])
@@ -1000,7 +1049,7 @@ if spec["mode"] == "deck_deep":
     if n_exec != len(top_secs):
         out("T-01", "warn", f"{n_exec} exec summary items for {len(top_secs)} sections; one bold bullet per section (R2)")
     for n in tree.values():
-        if len(n["hypothesis"].split()) < 5:
+        if word_equivalents(n["hypothesis"], _LANG) < 5:
             out("T-01", "warn", f"issue node {n['id']} reads like a label ('{n['hypothesis']}'); write a testable hypothesis sentence")
     codes = {}
     for i in kept:
@@ -1247,9 +1296,17 @@ if cp:
     elif ck.get("critical_units") != n_crit or ck.get("preserved", 0) < n_crit:
         out("CP-04", "fail", f"compile.check: {ck.get('preserved')} of {n_crit} critical units preserved (check says {ck.get('critical_units')}); fix the losses")
 fails = [r for r in results if r[1] == "fail"]; warns = [r for r in results if r[1] == "warn"]
+_ST = {"fail": "失败", "warn": "警告", "pass": "通过"} if _LANG == "zh-CN" else {}
 for rule, st, sid, det in results:
     if st != "pass" or rule == "schema":
-        print(f"[{st.upper():4s}] {rule:7s} {('slide ' + sid) if sid else '':10s} {det}")
+        if _LANG == "zh-CN":
+            where = f"幻灯片 {sid}" if sid else ""
+            print(f"[{_ST.get(st, st)}] {rule} {where} {det}".rstrip())
+        else:
+            print(f"[{st.upper():4s}] {rule:7s} {('slide ' + sid) if sid else '':10s} {det}")
 ghost = sum(1 for s in content if s["status"] == "ghost")
-print(f"\n{len(content)} content slides ({ghost} ghost) · {len(dps)} data points · {len(srcs)} sources · {len(fails)} fail · {len(warns)} warn")
+if _LANG == "zh-CN":
+    print(f"\n{len(content)} 张正文页（{ghost} 张故事线）· {len(dps)} 个数据点 · {len(srcs)} 个来源 · {len(fails)} 项失败 · {len(warns)} 项警告")
+else:
+    print(f"\n{len(content)} content slides ({ghost} ghost) · {len(dps)} data points · {len(srcs)} sources · {len(fails)} fail · {len(warns)} warn")
 sys.exit(1 if fails else 0)

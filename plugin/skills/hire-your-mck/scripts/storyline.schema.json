@@ -120,7 +120,9 @@
           "format": "date"
         },
         "language": {
-          "const": "en-US"
+          "type": "string",
+          "enum": ["en-US", "zh-CN"],
+          "description": "Deck language. en-US or zh-CN. The renderer draws slide chrome in this language (executive summary, next steps, source line, action / owner / timing, appendix, section openers, page references, and the other fixed labels). Write every reader-facing string in the same language. tracker_label is written by you; it is not translated."
         },
         "confidentiality": {
           "type": "string"

@@ -9,7 +9,7 @@ The spec is one JSON file (schema: `scripts/storyline.schema.json`, JSON Schema 
   "spec_version": "0.1",
   "mode": "deck_detailed | deck_flow | deck_deep | single_slide",
   "meta": {"title": "...", "subtitle": "...", "company_name": "...", "audience": "...", "purpose": "...",
-           "date": "YYYY-MM-DD", "language": "en-US", "confidentiality": "...", "theme": "navy"},
+           "date": "YYYY-MM-DD", "language": "en-US | zh-CN", "confidentiality": "...", "theme": "navy"},
   "inputs": [{"id": "in-1", "kind": "pasted_research", "label": "...", "content": "..."}],
   "storyline": {"governing_thought": "...", "exec_summary": [...], "next_steps": [...]},
   "sections": [{"id": "1", "title": "...", "exec_item_id": "1", "tracker_label": "Growth"}],
@@ -22,6 +22,7 @@ The spec is one JSON file (schema: `scripts/storyline.schema.json`, JSON Schema 
 - `exec_summary[]`: `{id, text, supports: [slide ids], sub_points: [{text, slide_id}]}` (2–3 sub_points each). Exec item id = section id.
 - `next_steps[]`: `{action, owner, timing}`, 3–5 items. Shown on the end page.
 - `meta.theme`: `navy` (default), `crimson`, `forest`, `mono`, `vivid`, `slate`, `terracotta`. `meta.font_pair` overrides the theme's fonts (`georgia-arial` default, `aptos-serif-aptos`, `arial`, `calibri`, `aptos`).
+- `meta.language`: `en-US` or `zh-CN`. Write every reader-facing string in that language, including `tracker_label`. The renderer draws chrome in the same language (执行摘要, 下一步, 来源, 行动, 负责人, 时间, 附录, 章节, 第N页, and the other fixed labels). Do not put those labels in the spec and do not translate the pptx afterwards. For `zh-CN` the theme's Latin fonts stay; Han is drawn in Noto Serif CJK SC (titles) and Noto Sans CJK SC (body).
 - Never put a firm's name in `company_name`; use the user's company.
 
 ### Decision audit (`deck_detailed`, `deck_deep`)
