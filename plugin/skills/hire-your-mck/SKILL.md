@@ -55,7 +55,18 @@ Install if missing: `pip install python-pptx openpyxl jsonschema pillow` (Pillow
 - If the request is in English and does not ask for Chinese, set `en-US` and do not ask.
 - Ask only when one deck could reasonably be either. Offer `en-US` and `zh-CN`, with your recommendation first.
 
-Chrome you do not write into the spec, because the renderer supplies it: 执行摘要, 下一步, 要点, 来源, 行动, 负责人, 时间, 附录, 章节, 目录, 第N页, and the other fixed labels (illustrative sticker, pass / watch / fail, and so on). `tracker_label` is yours: write it in the deck language. Section trackers then read in Chinese when the deck is Chinese.
+Chrome you do not write into the spec, because the renderer supplies it: 执行摘要, 下一步, 要点, 来源, 行动, 负责人, 时间, 附录, 章节, 目录, 第N页, and the other fixed labels (illustrative sticker, pass / watch / fail, and so on). On an agenda the appendix mark is 附, beside 附录. `tracker_label` is yours: write it in the deck language. Section trackers then read in Chinese when the deck is Chinese.
+
+**What you say to the author follows the deck language.** Checkpoints, options, assumptions, and the delivery note are Chinese when `meta.language` is `zh-CN`, and English when it is `en-US`. `check.py` and `render.py` already print their FAIL, WARN, and layout lines in that language. Quote those lines; do not translate them again, and do not explain a Chinese deck's warnings in English.
+
+For a Chinese deck, ask like this (recommended option first, marked 推荐):
+
+1. 做什么：带数据的完整稿（`deck_detailed`）· 深潜，30–60 页（`deck_deep`）· 只有故事线（`deck_flow`）· 单页（`single_slide`）。
+2. 材料：我有研究或文件，下一步上传或粘贴 · 已经贴在对话里 · 没有材料，去网上找 · 没有材料，先留成占位。
+3. 读者和要做的决定：按这个题目给 2–3 个具体选项。
+4. 外观：`navy`（推荐：深蓝，一个蓝强调色）· `crimson` · `forest` · `mono` · `vivid` · `slate` · `terracotta`。
+
+交付说明也用中文：多少页、哪个主题、多少个数字有来源、还缺哪些数据。检查点 2 用：可以按这个做（推荐）· 改故事或顺序 · 增减页 · 改读者或问题。
 
 For `zh-CN`, the same length limits apply, counted so they still mean something. Three Chinese characters count as one word (about the width of an English word at the same size): aim for ≤ about 63 characters on a title (2 lines), warn near 75, and do not end a title with 。. In sentences write 个百分点, 倍, and 相比; keep pp and x for labels. Vary the sentence shape (one clause, a colon, 但是, 因此); do not lean on one connector. The theme's Latin fonts stay; Han is set in Noto Serif CJK SC (titles) and Noto Sans CJK SC (body). Layout is measured with those faces, so do not swap fonts in a later pass.
 
@@ -139,7 +150,7 @@ Follow `references/spec-guide.md` and the examples. The rules that most often go
 - **End page:** fill `storyline.next_steps` (action, owner, timing). The end page shows next steps only; add `key_takeaways` only if they say something the exec summary does not (B-05).
 
 ### Step 4 · QA, then fix
-Run `check.py`. Fix every `FAIL`. Treat every `WARN` as something to fix unless you can say why it does not apply.
+Run `check.py`. Its FAIL and WARN lines are in the deck language. Fix every failure. Treat every warning as something to fix unless you can say why it does not apply, in that same language.
 
 Before rendering a deck with web sources, re-check them (V-05): run `verify.py spec.json --write`, which opens every source again and records whether each excerpt is still there. If the script cannot reach the network (some sandboxes), open the pages with your own web fetch instead and set `verified` by hand (`"by": "verifier"`). For every `not_found`, open the page: re-quote the passage, correct the value, or replace the source. The workbook grades every number A/B/C/E from these results and C numbers get a footnote on their slide.
 
@@ -155,7 +166,7 @@ Then judge what the script cannot check, slide by slide, and fix what fails:
 - Decision audit: read the governing thought, the exec summary and every title against `decision_audit`. Does any of them claim more than the audit supports, or leave out a `body` finding? Do the gates and the base and stress case appear on main-deck slides, with thresholds taken from the analysis?
 
 ### Step 5 · Render and deliver
-Run `render.py`. It prints `warn:` lines, each with its page and slide id, for layout problems it can detect (text running into the element below, a rule or the edge of its panel, text spilling out of a shape, shapes off the slide, an exec summary that does not fit at full size, chart bars too thin or narrow for their names and values, body text that only fits below 12 pt or captions below 10 pt). Fix every one by shortening the text (the shrink warning says about how much), dropping a bullet or a sidebar row, giving a crowded chart a full-width panel or fewer bars, or splitting the slide, then render again until none are left. Give the user the `.pptx` and the `-sources.xlsx`, then a short note: slide count, theme, how many numbers are sourced, and the list of placeholders still open with the data each one needs.
+Run `render.py`. It prints `warn:` lines in the deck language, each with its page and slide id, for layout problems it can detect (text running into the element below, a rule or the edge of its panel, text spilling out of a shape, shapes off the slide, an exec summary that does not fit at full size, chart bars too thin or narrow for their names and values, body text that only fits below 12 pt or captions below 10 pt). Fix every one by shortening the text (the shrink warning says about how much), dropping a bullet or a sidebar row, giving a crowded chart a full-width panel or fewer bars, or splitting the slide, then render again until none are left. Give the user the `.pptx` and the `-sources.xlsx`, then a short note: slide count, theme, how many numbers are sourced, and the list of placeholders still open with the data each one needs.
 
 Offer the next useful step: fill the open placeholders, switch theme (`navy` default; `crimson`, `forest`, `mono`, `vivid`, `slate`, `terracotta`), or turn a flow deck into a detailed one (same spec, fill the data).
 

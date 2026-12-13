@@ -2187,7 +2187,7 @@ def ghost(c, spec, slide, box):
             fn(c, spec, slide, body, b2)
     else:
         c.rect(x, y, w, h - cap_h, line=t["placeholder"], dash=True)
-        c.text(x, y + (h - cap_h) / 2 - 0.2, w, 0.4, slide.get("archetype", ""), size=S["header"], color=t["placeholder"], align="c")
+        c.text(x, y + (h - cap_h) / 2 - 0.2, w, 0.4, i18n.archetype_label(slide.get("archetype", "")), size=S["header"], color=t["placeholder"], align="c")
     exhibit = next((r.get("recommended_exhibit") for r in reqs if r.get("recommended_exhibit")), None)
     if exhibit:
         c.text(x, y + h - cap_h + 0.12, w, 0.3, [[(i18n.L("exhibit"), {"bold": True, "color": t["muted"]}), (exhibit, {"color": t["muted"]})]], size=S["label"])
@@ -3105,7 +3105,7 @@ def venn(c, spec, slide, body, box):
 def not_yet(c, slide, box):
     x, y, w, h = box
     c.rect(x, y, w, h, line=c.t["placeholder"], dash=True)
-    c.text(x, y + h / 2 - 0.2, w, 0.4, f"{slide.get('archetype')} body: renderer v0 does not draw this kind yet",
+    c.text(x, y + h / 2 - 0.2, w, 0.4, i18n.tr(f"{slide.get('archetype')} body: renderer v0 does not draw this kind yet"),
            size=S["label"], color=c.t["placeholder"], align="c")
 
 
@@ -3452,7 +3452,7 @@ def agenda_tracker(c, spec, slide, page_no, pages=None):
         yy += h
     if app:  # dc3, cap23: the appendix is the last item of the contents
         dim = cur is not None
-        c.text(m + 0.25, yy, nw - 0.25, rh, "A", size=30, bold=True, font=t["font_title"], anchor="m", color=t["gray_mid"] if dim else t["primary"])
+        c.text(m + 0.25, yy, nw - 0.25, rh, i18n.L("appendix_mark"), size=30, bold=True, font=t["font_title"], anchor="m", color=t["gray_mid"] if dim else t["primary"])
         c.text(m + nw, yy, tw, rh, i18n.L("appendix"), size=S["header"] + 7, bold=True, font=t["font_title"], anchor="m",
                color=t["placeholder"] if dim else t["title"])
         if pages and app["id"] in pages:
@@ -4519,26 +4519,55 @@ def _parts(part, seen=None):
         yield from _parts(rel.target_part, seen)
 
 
+def _set_ea(parent, face):
+    ea = parent.find(qn("a:ea"))
+    if ea is None:
+        ea = etree.Element(qn("a:ea"))
+        latin = parent.find(qn("a:latin"))
+        if latin is not None:
+            latin.addnext(ea)
+        else:
+            parent.append(ea)
+    ea.set("typeface", face)
+
+
+def _stamp_tree(root):
+    """Runs use the theme's Latin face plus a CJK face. The theme's Hans fallback is the same
+    CJK face, so a run that does not set its own East Asian font still draws Chinese."""
+    for rPr in root.iter(qn("a:rPr")):
+        if rPr.get("lang") in (None, "en-US"):
+            rPr.set("lang", "zh-CN")
+    for latin in root.iter(qn("a:latin")):
+        _set_ea(latin.getparent(), i18n.ea_face(latin.get("typeface")))
+    for scheme, face in ((qn("a:majorFont"), i18n.ea_face("Georgia")), (qn("a:minorFont"), i18n.ea_face("Arial"))):
+        for block in root.iter(scheme):
+            _set_ea(block, face)
+            for font in block.findall(qn("a:font")):
+                if font.get("script") == "Hans":
+                    font.set("typeface", face)
+
+
 def _stamp_cjk(prs):
     """Set the East Asian typeface and zh-CN language on every run. Latin faces stay the theme pair,
     so English words in a Chinese deck keep Georgia or Arial and Han uses Noto CJK.
-    Slides and charts are separate package parts; presentation.xml itself has no runs."""
+    The theme part is stored as XML bytes, not a live element, so its Hans fallback is rewritten there.
+    Slides and charts are separate package parts."""
     if i18n.lang() != "zh-CN":
         return
-    for part in _parts(prs.part):
+    for part in prs.part.package.iter_parts():
         root = getattr(part, "_element", None)
-        if root is None:
+        if root is not None:
+            _stamp_tree(root)
             continue
-        for rPr in root.iter(qn("a:rPr")):
-            if rPr.get("lang") in (None, "en-US"):
-                rPr.set("lang", "zh-CN")
-        for latin in root.iter(qn("a:latin")):
-            parent = latin.getparent()
-            ea = parent.find(qn("a:ea"))
-            if ea is None:
-                ea = etree.Element(qn("a:ea"))
-                latin.addnext(ea)
-            ea.set("typeface", i18n.ea_face(latin.get("typeface")))
+        blob = getattr(part, "blob", None) or b""
+        if b"fontScheme" not in blob:
+            continue
+        try:
+            root = etree.fromstring(blob)
+        except etree.XMLSyntaxError:
+            continue
+        _stamp_tree(root)
+        part.blob = etree.tostring(root, xml_declaration=True, encoding="UTF-8", standalone=True)
 
 
 def render(spec_dict, out_path, theme=None, font_pair=None):
@@ -4582,6 +4611,8 @@ def render(spec_dict, out_path, theme=None, font_pair=None):
     if i18n.lang() == "zh-CN" and not measure.cjk_ready():
         warnings.append("Chinese glyphs are measured at one em each because Noto Sans CJK SC and Noto Serif CJK SC "
                         "are not installed; layout checks stay approximate until those fonts are on the machine")
+    if i18n.lang() == "zh-CN":
+        warnings = [i18n.tr(w) for w in warnings]
     _stamp_cjk(prs)
     prs.save(out_path)
     return {"path": out_path, "slides": len(spec_dict["slides"]), "theme": tok["theme"], "font_pair": tok["font_pair"], "warnings": warnings}

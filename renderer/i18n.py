@@ -92,6 +92,7 @@ _EN = {
     "driver_low": "driver at low",
     "driver_high": "driver at high",
     "what_is_missing": "WHAT IS MISSING",
+    "appendix_mark": "A",
     "list_sep": "; ",
     # workbook
     "xlsx_index": "Index",
@@ -229,6 +230,7 @@ _ZH = {
     "driver_low": "驱动因素取低值",
     "driver_high": "驱动因素取高值",
     "what_is_missing": "尚缺内容",
+    "appendix_mark": "附",
     "list_sep": "；",
     "xlsx_index": "索引",
     "xlsx_sources": "来源",
@@ -354,13 +356,139 @@ def sheet_name(page_no, slide_id):
 
 def status_line(status, archetype):
     if LANG == "zh-CN":
-        return f"状态：{status} · 版式：{archetype}"
+        return f"状态：{status_label(status)} · 版式：{archetype_label(archetype)}"
     return f"Status: {status} · archetype: {archetype}"
 
 
 def look_in(sources):
     sep = L("list_sep")
     return L("look_in") + sep.join(sources)
+
+
+def tr(text):
+    """Author-facing checker and renderer text. English decks are unchanged."""
+    from .messages_zh import tr as _tr
+    return _tr(text, LANG)
+
+
+def label(mapping, value):
+    """Chinese display label for a stored enum. The stored value is not changed."""
+    if value is None:
+        return ""
+    if LANG != "zh-CN":
+        return str(value)
+    return mapping.get(value, str(value))
+
+
+_STATUS = {
+    "ghost": "故事线",
+    "drafted": "草稿",
+    "filled": "已填写",
+    "qa_passed": "已通过检查",
+    "needed": "待补充",
+    "found_user": "来自用户",
+    "found_web": "来自网页",
+    "not_found": "未找到",
+}
+_KIND = {
+    "user_provided": "用户提供",
+    "web": "网页",
+    "derived": "推导",
+    "pasted_research": "粘贴的研究",
+    "qa_answer": "问答",
+    "file": "文件",
+    "lead_message": "标题句",
+    "estimate": "估算",
+    "calculated": "计算所得",
+    "input": "输入",
+}
+_TIER = {
+    "T1": "T1·一手",
+    "T2": "T2·研究机构",
+    "T3": "T3·转述",
+    "T4": "T4·不宜引用",
+}
+_GRADE = {
+    "A": "A·已复核",
+    "B": "B·待补证",
+    "C": "C·置信度低",
+    "E": "E·团队估算",
+}
+_ARCHETYPE = {
+    "bar-ranking": "条形排序",
+    "column-time-series": "柱状时间序列",
+    "line-trend": "折线趋势",
+    "stacked-column": "堆积柱",
+    "stacked-100": "百分比堆积柱",
+    "waterfall-bridge": "瀑布桥",
+    "kpi-big-numbers": "大数字",
+    "multi-chart-panel": "多图拼页",
+    "comparison-table": "对比表",
+    "harvey-ball-table": "哈维球表",
+    "framework-pillars": "框架支柱",
+    "process-flow": "流程",
+    "timeline-roadmap": "时间路线",
+    "matrix-2x2": "二乘二矩阵",
+    "issue-tree": "议题树",
+    "exec-summary": "执行摘要",
+    "bullet-argument": "要点论证",
+    "text-columns": "文字分栏",
+    "numbered-levers": "编号杠杆",
+    "case-example": "案例",
+    "scatter-bubble": "散点气泡",
+    "heatmap": "热力图",
+    "survey-bars": "调查条形",
+    "cost-curve": "成本曲线",
+    "data-table": "数据表",
+    "bar-table": "条形表",
+    "dumbbell": "哑铃图",
+    "map": "地图",
+    "org-chart": "组织架构",
+    "initiative-one-pager": "举措单页",
+    "definition-table": "定义表",
+    "quote-interview": "访谈引语",
+    "statement": "陈述页",
+    "calculation-bridge": "计算桥",
+    "estimate-model": "估算模型",
+    "cover": "封面",
+    "agenda-tracker": "议程追踪",
+    "section-divider": "章节分隔",
+    "end-page": "结束页",
+    "marimekko": "马利梅科",
+    "donut": "环形图",
+    "landscape": "格局图",
+    "from-to": "从到对照",
+    "venn": "维恩图",
+}
+_BY = {
+    "verify.py": "verify.py",
+    "verifier": "审阅者",
+    "user": "用户",
+}
+
+
+def status_label(value):
+    return label(_STATUS, value)
+
+
+def kind_label(value):
+    return label(_KIND, value)
+
+
+def tier_label(value):
+    return label(_TIER, value)
+
+
+def grade_label(value):
+    return label(_GRADE, value)
+
+
+def archetype_label(value):
+    return label(_ARCHETYPE, value)
+
+
+def by_label(value):
+    return label(_BY, value)
 
 
 def grade_reason(reason):

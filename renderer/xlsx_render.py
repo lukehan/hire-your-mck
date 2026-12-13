@@ -85,8 +85,8 @@ def render(spec_dict, out_path, primary="0B1F33"):
             g, why = grade(spec, r, key)
             why = i18n.grade_reason(why)
             ws.append([
-                d.get("label"), d.get("value"), d.get("unit"), d.get("period"), s.get("name"), s.get("kind"),
-                s.get("tier"), g, s.get("url"), d.get("excerpt"), d.get("locator"), s.get("accessed"), d.get("used_in"), calc,
+                d.get("label"), d.get("value"), d.get("unit"), d.get("period"), s.get("name"), i18n.kind_label(s.get("kind")),
+                i18n.tier_label(s.get("tier")), i18n.grade_label(g), s.get("url"), d.get("excerpt"), d.get("locator"), s.get("accessed"), d.get("used_in"), calc,
                 _checks(spec, d, why),
             ])
             row = ws.max_row
@@ -113,7 +113,7 @@ def render(spec_dict, out_path, primary="0B1F33"):
             for col in range(1, len(COL_KEYS) + 1):
                 ws.cell(row=ws.max_row, column=col).fill = missing_fill
         ws.freeze_panes = "A5"
-        idx.append([pages[sl["id"]], title, sl["status"], len(refs), n_ph + len(open_reqs), sheet])
+        idx.append([pages[sl["id"]], title, i18n.status_label(sl["status"]), len(refs), n_ph + len(open_reqs), sheet])
         idx.cell(row=idx.max_row, column=6).hyperlink = f"#'{sheet}'!A1"
 
     idx.append([])
@@ -137,7 +137,7 @@ def render(spec_dict, out_path, primary="0B1F33"):
         c.font = Font(bold=True, color="FFFFFF")
         c.fill = PatternFill("solid", fgColor=primary)
     for s in spec_dict.get("sources", []):
-        src.append([s["id"], s.get("name"), s.get("kind"), s.get("tier"), s.get("publisher"), s.get("url"), s.get("published"),
+        src.append([s["id"], s.get("name"), i18n.kind_label(s.get("kind")), i18n.tier_label(s.get("tier")), s.get("publisher"), s.get("url"), s.get("published"),
                     s.get("accessed"), s.get("cites"), s.get("recency_ok")])
     for w, col in zip([6, 60, 14, 6, 30, 40, 11, 11, 30, 30], "ABCDEFGHIJ"):
         src.column_dimensions[col].width = w
@@ -153,8 +153,14 @@ def _checks(spec, d, why):
         detail = v["result"].replace("_", " ")
         if i18n.lang() == "zh-CN":
             detail = detail.replace("not found", "未找到").replace("unreachable", "无法访问").replace("match", "一致")
-        parts.append(i18n.L("recheck").format(detail=detail) + (f" {v['at']}" if v.get("at") else "") +
-                     (f" by {v['by']}" if v.get("by") else "") + (f": {v['note']}" if v.get("note") else ""))
+        who = ""
+        if v.get("by"):
+            who = f"，复核人：{i18n.by_label(v['by'])}" if i18n.lang() == "zh-CN" else f" by {v['by']}"
+        note = ""
+        if v.get("note"):
+            note = f"：{v['note']}" if i18n.lang() == "zh-CN" else f": {v['note']}"
+        when = f" {v['at']}" if v.get("at") else ""
+        parts.append(i18n.L("recheck").format(detail=detail) + when + who + note)
     for c in d.get("corroboration", []):
         name = spec.src.get(c.get("source_id"), {}).get("name", c.get("source_id"))
         val = f" = {c['value']:g}" if isinstance(c.get("value"), (int, float)) else ""
@@ -220,7 +226,7 @@ def _calculations(wb, spec, primary):
         src = spec.src.get(d.get("source_id"), {})
         kind = "estimate" if d.get("estimate") else ("calculated" if d.get("calc") else "input")
         value = excel_formula(d["calc"], cell_of) if d.get("calc") else d.get("value")
-        ws.append([i, d.get("label"), value, d.get("unit"), d.get("period"), i18n.L("kind_" + kind), d.get("formula"),
+        ws.append([i, d.get("label"), value, d.get("unit"), d.get("period"), i18n.kind_label(kind), d.get("formula"),
                    "\n".join("• " + a for a in d.get("assumptions", [])), src.get("name")]
                   + ([d["range"]["low"], d["range"]["high"], d["range"].get("basis")] if d.get("range") else []))
         r = ws.max_row

@@ -12,6 +12,7 @@ for _c in (_here_m, _here_m.parent, _here_m.parent.parent):
             sys.path.insert(0, str(_c))
         break
 from renderer.measure import has_cjk, word_equivalents  # noqa: E402
+from renderer.messages_zh import tr as _tr  # noqa: E402
 
 ap = argparse.ArgumentParser()
 ap.add_argument("spec")
@@ -21,8 +22,12 @@ ap.add_argument("--schema", default=str(next((c for c in _candidates if c.exists
                 help="defaults to storyline.schema.json next to this script (skill build) or docs/spec/ in the repo")
 a = ap.parse_args()
 spec = json.load(open(a.spec))
+_LANG = (spec.get("meta") or {}).get("language") or "en-US"
+_DEN = 0.5 if _LANG == "zh-CN" else 1.0  # a Han character is about twice as wide as a Latin one
 results = []
 def out(rule, status, detail, slide=None):
+    if _LANG == "zh-CN":
+        detail = _tr(detail, _LANG)
     results.append((rule, status, slide, detail))
 
 # 1. schema
@@ -41,8 +46,6 @@ slides = {s["id"]: s for s in spec["slides"]}
 dps = {d["id"]: d for d in spec.get("data_points", [])}
 srcs = {s["id"]: s for s in spec.get("sources", [])}
 content = [s for s in spec["slides"] if s["role"] == "content"]
-_LANG = (spec.get("meta") or {}).get("language") or "en-US"
-_DEN = 0.5 if _LANG == "zh-CN" else 1.0  # a Han character is about twice as wide as a Latin one
 
 def points(o):
     """Yield every point object inside a body/layout."""
@@ -588,7 +591,7 @@ def _eval(expr):
         if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub): return -ev(n.operand)
         if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)): return n.value
         if isinstance(n, ast.Name) and n.id in env: return env[n.id]
-        raise ValueError(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / only; spaces around '-')")
+        raise ValueError(_tr(f"unknown term '{ast.unparse(n)}' (data point ids and + - * / only; spaces around '-')", _LANG))
     return ev(ast.parse(e, mode="eval"))
 for d in dps.values():
     if d.get("calc"):
@@ -1293,9 +1296,17 @@ if cp:
     elif ck.get("critical_units") != n_crit or ck.get("preserved", 0) < n_crit:
         out("CP-04", "fail", f"compile.check: {ck.get('preserved')} of {n_crit} critical units preserved (check says {ck.get('critical_units')}); fix the losses")
 fails = [r for r in results if r[1] == "fail"]; warns = [r for r in results if r[1] == "warn"]
+_ST = {"fail": "失败", "warn": "警告", "pass": "通过"} if _LANG == "zh-CN" else {}
 for rule, st, sid, det in results:
     if st != "pass" or rule == "schema":
-        print(f"[{st.upper():4s}] {rule:7s} {('slide ' + sid) if sid else '':10s} {det}")
+        if _LANG == "zh-CN":
+            where = f"幻灯片 {sid}" if sid else ""
+            print(f"[{_ST.get(st, st)}] {rule} {where} {det}".rstrip())
+        else:
+            print(f"[{st.upper():4s}] {rule:7s} {('slide ' + sid) if sid else '':10s} {det}")
 ghost = sum(1 for s in content if s["status"] == "ghost")
-print(f"\n{len(content)} content slides ({ghost} ghost) · {len(dps)} data points · {len(srcs)} sources · {len(fails)} fail · {len(warns)} warn")
+if _LANG == "zh-CN":
+    print(f"\n{len(content)} 张正文页（{ghost} 张故事线）· {len(dps)} 个数据点 · {len(srcs)} 个来源 · {len(fails)} 项失败 · {len(warns)} 项警告")
+else:
+    print(f"\n{len(content)} content slides ({ghost} ghost) · {len(dps)} data points · {len(srcs)} sources · {len(fails)} fail · {len(warns)} warn")
 sys.exit(1 if fails else 0)
